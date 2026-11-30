@@ -376,7 +376,7 @@ function realApi() {
     async signOut() { await sb.auth.signOut(); },
     async load() {
       const since = new Date(Date.now() - 30 * 864e5).toISOString();
-      const [members, options, stageDefs, types, typeStages, orders, tasks, notes, history, designs, stock, returns] = await Promise.all([
+      const [members, options, stageDefs, types, typeStages, orders, tasks, notes, history, designs, stock, returns, requests] = await Promise.all([
         sb.from('members').select('*'),
         sb.from('options').select('*').order('sort'),
         sb.from('stage_defs').select('*').order('sort'),
@@ -388,9 +388,10 @@ function realApi() {
         sb.from('orders').select('id, num, customer, phone, price, brand, channel, account, created_at, waybill_at, tracking, items(name, qty, is_tshirt, price)').order('created_at'),
         sb.from('designs').select('id, brand, name, kind, category, active, product_type_id').order('name'),
         sb.from('stock_levels').select('*'),
-        this.loadReturns()
+        this.loadReturns(),
+        this.loadRequests()
       ]);
-      return { members: ok(members), options: ok(options), stageDefs: ok(stageDefs), types: ok(types), typeStages: ok(typeStages), orders: ok(orders), tasks: ok(tasks), notes: ok(notes), history: ok(history), designs: ok(designs), stock: ok(stock), returns };
+      return { members: ok(members), options: ok(options), stageDefs: ok(stageDefs), types: ok(types), typeStages: ok(typeStages), orders: ok(orders), tasks: ok(tasks), notes: ok(notes), history: ok(history), designs: ok(designs), stock: ok(stock), returns, requests };
     },
     // only what changed since a moment: orders (with their products and stages), tasks and notes
     async syncSince(iso) {
@@ -411,6 +412,8 @@ function realApi() {
     },
     // returns still on the shelf, and the ones used in the last 30 days
     async loadReturns() { return ok(await sb.from('returns').select('*').or(`used_at.is.null,used_at.gte.${new Date(Date.now() - 30 * 864e5).toISOString()}`).order('created_at')); },
+    // requests for materials: the open ones and the ones done in the last 14 days (the database shows a member only their own)
+    async loadRequests() { return ok(await sb.from('material_requests').select('*').or(`done_at.is.null,done_at.gte.${new Date(Date.now() - 14 * 864e5).toISOString()}`).order('created_at')); },
     async loadMaterials() {
       const [lv, mv] = await Promise.all([sb.from('material_levels').select('*').order('sort').order('name'),
         sb.from('material_moves').select('*').order('created_at', { ascending: false }).limit(15)]);
@@ -449,6 +452,7 @@ function realApi() {
       ['members', 'options', 'product_types', 'product_type_stages'].forEach(t => { ch = on(ch, t, h.config); });
       ch = on(ch, 'stock_moves', h.stock);
       ch = on(ch, 'returns', h.returns);
+      ch = on(ch, 'material_requests', h.requests);
       ch.subscribe(status => h.status(status));
     }
   };
@@ -795,7 +799,7 @@ function bodyHtml(o) {
 // so the body is pinned in place and its scroll position restored on close.
 let lockY = null;
 function lockPage() {
-  const on = !!(UI.open || UI.fopen || UI.task || UI.workPerson || UI.leavePerson || UI.leaveEdit || UI.stockEdit || UI.retEdit || UI.matEdit || F);
+  const on = !!(UI.open || UI.fopen || UI.task || UI.workPerson || UI.leavePerson || UI.leaveEdit || UI.stockEdit || UI.retEdit || UI.matEdit || UI.reqEdit || F);
   const st = document.body.style;
   if (on && lockY === null) {
     lockY = window.scrollY;
@@ -835,6 +839,11 @@ function renderPop() {
     return;
   }
   UI.workPerson = null;
+  if (UI.reqEdit) {
+    box.innerHTML = reqPopHtml();
+    lockPage();
+    return;
+  }
   if (UI.matEdit && UI.tab === 'materials' && UI.mat && UI.mat.list) {
     const prev = box.querySelector('.pop-in');
     const keepY = prev && prev.dataset.kind === 'mat' ? prev.scrollTop : 0;
@@ -1186,6 +1195,39 @@ function viewMaterials() {
     ${M.list.length ? `<div class="actions" style="margin:0 0 14px"><button class="btn" data-act="mat-open" data-v="load" style="flex:1">Зареждане</button><button class="btn ghost" data-act="mat-open" data-v="count" style="flex:1">Инвентаризация</button></div>
       <section class="block">${rows}</section>` : '<p class="empty">Още няма материали.</p>'}
     ${moves ? `<section class="block"><h2><span>Последни зареждания и инвентаризации</span></h2>${moves}</section>` : ''}`;
+}
+/* ---------- requests for materials (everyone asks, the owner sees them all) ---------- */
+function reqPopHtml() {
+  const E = UI.reqEdit;
+  return `<div class="pop" data-act="close-pop"><div class="pop-in" data-kind="req" role="dialog" aria-modal="true" aria-label="Заявка за материал">
+    <div class="pop-head"><b class="who">Заявка за материал</b><button class="pop-x" data-act="close-pop" data-x="1">Затвори</button></div>
+    <div class="card-body">
+      <label class="lbl" for="rq-name">Материал</label><input class="field" id="rq-name" value="${e(E.name)}" autocomplete="off">
+      <label class="lbl" for="rq-note">Бележка</label><textarea class="field" id="rq-note" rows="3" autocomplete="off">${e(E.note)}</textarea>
+      ${E.err ? `<p class="err">${e(E.err)}</p>` : ''}
+      <button class="btn wide" data-act="req-save" style="margin-top:14px" ${E.busy ? 'disabled' : ''}>Изпрати заявката</button>
+    </div></div></div>`;
+}
+async function saveRequest() {
+  const E = UI.reqEdit; if (!E || E.busy) return;
+  const name = E.name.trim();
+  if (!name) { E.err = 'Напиши какъв материал.'; return renderPop(); }
+  E.busy = true; E.err = ''; renderPop();
+  try { await api.insert('material_requests', { name, note: E.note.trim(), created_by: me.id }); }
+  catch (x) { E.busy = false; E.err = 'Не успях да изпратя заявката. Провери интернета и опитай пак.'; return renderPop(); }
+  UI.reqEdit = null; renderPop(); toast('Заявката е изпратена');
+  await reloadRequests();
+}
+const openRequests = () => (D.requests || []).filter(r => !r.done_at);
+function requestsHtml(admin) {
+  const open = openRequests().slice().reverse();
+  const done = (D.requests || []).filter(r => r.done_at).sort((a, b) => a.done_at < b.done_at ? 1 : -1).slice(0, 5);
+  if (!open.length && !done.length) return '';
+  const row = (r, isDone) => `<div class="miss-row"><span><b>${isDone ? '✓ ' : ''}${e(r.name)}</b>${r.note ? `<br><span class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">${e(r.note)}</span>` : ''}
+      <br><span class="small muted">${admin ? e(nameOf(r.created_by) || '') + ' · ' : ''}${e(day(r.created_at))}${isDone ? ' · готово ' + e(day(r.done_at)) : ''}</span></span>
+    ${admin ? (isDone ? `<button class="link" data-act="req-done" data-id="${r.id}">Върни</button>` : `<button class="copy" data-act="req-done" data-id="${r.id}">Готово</button>`)
+      : (isDone ? '' : `<button class="link" data-act="req-del" data-id="${r.id}">${UI.armed === 'req:' + r.id ? 'Натисни пак' : 'Махни'}</button>`)}</div>`;
+  return `<section class="block"><h2><span>${admin ? 'Заявки за материал' : 'Моите заявки'} (${open.length})</span></h2>${open.map(r => row(r, false)).join('')}${done.map(r => row(r, true)).join('')}</section>`;
 }
 function matPopHtml() {
   const E = UI.matEdit, M = UI.mat;
@@ -1709,7 +1751,7 @@ function tasksOf(uid) {
 
 function viewProfile() {
   const admin = isAdmin();
-  const settingsBtn = `${themeRow()}<button class="btn ghost wide" data-act="tab" data-v="settings" style="margin-top:6px">Настройки</button>`;
+  const settingsBtn = `<button class="btn wide" data-act="req-open" style="margin-top:8px">Заявка за материал</button>${themeRow()}<button class="btn ghost wide" data-act="tab" data-v="settings" style="margin-top:6px">Настройки</button>`;
   if (admin && !UI.person) {
     const people = D.members.slice().sort((a, b) => (b.user_id === me.id) - (a.user_id === me.id) || a.name.localeCompare(b.name));
     const rows = people.map(m => {
@@ -1721,6 +1763,7 @@ function viewProfile() {
       </button>`;
     }).join('');
     return `<div class="top"><h1>Профил</h1><span>${e(nameOf(me.id))}</span></div>
+      ${requestsHtml(true)}
       <section class="group"><h2>Екип</h2>${rows}</section>
       <div class="actions" style="margin-top:6px"><button class="btn dark" data-act="tab" data-v="stats" style="flex:1">Статистика</button><button class="btn dark" data-act="tab" data-v="work" style="flex:1">Работа по хора</button></div>
       <button class="btn dark wide" data-act="tab" data-v="leave" style="margin-top:8px">Отпуски</button>
@@ -1739,7 +1782,7 @@ function viewProfile() {
   return `${admin ? '<button class="link back" data-act="person" data-id="">← Екип</button>' : ''}
     <div class="top"><h1>${e(admin ? nameOf(uid) : 'Моите задачи')}</h1><button class="fbtn" data-act="task-new">+ Задача</button></div>
     ${groups}${doneGroup(t.done)}
-    ${admin ? '' : settingsBtn}`;
+    ${admin ? '' : requestsHtml(false) + settingsBtn}`;
 }
 
 function taskPopHtml() {
@@ -1800,7 +1843,7 @@ function render() {
   if (['stats', 'work', 'leave'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
   const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, work: viewWork, leave: viewLeave }[UI.tab]();
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
-  const mine = myOpenCount();
+  const mine = myOpenCount() + (isAdmin() ? openRequests().length : 0);
   app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(UI.store, 'Склад', STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave'].includes(UI.tab))}</div></nav>
     <main class="wrap">${view}</main>
     ${['orders', 'summary', 'done'].includes(UI.tab) ? '<button class="fab" data-act="new">+ Нова поръчка</button>' : ''}`;
@@ -1978,6 +2021,7 @@ async function sync() {
       r.tasks.forEach(t => upsert(D.tasks, t));
       r.notes.forEach(n => upsert(D.notes, n));
       try { const [st, rt] = await Promise.all([api.loadStock(), api.loadReturns()]); D.stock = st; D.returns = rt; PLAN = null; } catch (x) { /* keep the old numbers */ }
+      try { D.requests = await api.loadRequests(); } catch (x) { /* keep the old list */ }
       lastSync = t0;
     } catch (x) { /* offline: try again later */ }
   })();
@@ -2014,6 +2058,14 @@ async function reloadConfig() {
 }
 let retTimer = 0;
 function onReturnsChange() { clearTimeout(retTimer); retTimer = setTimeout(reloadReturns, 400); }
+// a new request for a material: the owner sees it at once
+let reqTimer = 0;
+function onRequestsChange(ev) {
+  const r = ev && ev.eventType === 'INSERT' && ev.new;
+  if (r && isAdmin() && r.created_by !== me.id) showNotice('📦', 'Заявка за материал', [r.name, nameOf(r.created_by)].filter(Boolean).join(' · '));
+  clearTimeout(reqTimer); reqTimer = setTimeout(reloadRequests, 400);
+}
+async function reloadRequests() { try { D.requests = await api.loadRequests(); } catch (x) { return; } redraw(); }
 async function reloadReturns() { try { D.returns = await api.loadReturns(); } catch (x) { return; } PLAN = null; redraw(); if (UI.open || UI.retEdit) renderPop(); }
 let stockTimer = 0;
 function onStockChange() { clearTimeout(stockTimer); stockTimer = setTimeout(reloadStock, 400); }
@@ -2098,12 +2150,20 @@ document.addEventListener('click', async ev => {
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
   if (a !== 'ask-x' && a !== 'delete' && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
-  if (a !== 'delete' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del') UI.armed = null;
+  if (a !== 'delete' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del') UI.armed = null;
   const undo = !!b.dataset.undo;
   if (undo) { clearTimeout(toastTimer); $('#toast').innerHTML = ''; }
   switch (a) {
     case 'auth-mode': UI.authMode = v; UI.authErr = ''; return render();
-    case 'tab': UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock' || v === 'missing') setTimeout(loadStockMoves, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
+    case 'req-open': UI.reqEdit = { name: '', note: '', err: '', busy: false }; return renderPop();
+    case 'req-save': return saveRequest();
+    case 'req-done': { const r = (D.requests || []).find(x => x.id === id); if (!r) return; const on = !r.done_at; Object.assign(r, { done_at: on ? new Date().toISOString() : null, done_by: on ? me.id : null }); render();
+      return act(() => api.update('material_requests', id, { done_at: r.done_at, done_by: r.done_by })); }
+    case 'req-del':
+      if (UI.armed !== 'req:' + id) { UI.armed = 'req:' + id; return render(); }
+      UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
+      return act(() => api.remove('material_requests', id));
+    case 'tab': UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock' || v === 'missing') setTimeout(loadStockMoves, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
     case 'filter': UI.filter = v; return render();
     case 'brand': UI.brand = v; return render();
@@ -2113,7 +2173,7 @@ document.addEventListener('click', async ev => {
     case 'store': UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; UI.store = v; UI.tab = v; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock') setTimeout(loadStockMoves, 0); return render();
     case 'sum-mode': UI.sumMode = v; return render();
     case 'open': UI.task = null; UI.editPhone = null; UI.itemEdit = null; UI.open = id; return renderPop();
-    case 'close-pop': if (!b.dataset.x && ev.target !== b) return; if (UI.stockEdit) { UI.stockEdit = null; return renderPop(); } if (UI.retEdit) { UI.retEdit = null; return renderPop(); } if (UI.matEdit) { UI.matEdit = null; return renderPop(); } if (UI.leaveEdit) { UI.leaveEdit = null; return renderPop(); } UI.leavePerson = null; UI.itemEdit = null; UI.workPerson = null; if (UI.task) { UI.task = null; return renderPop(); } UI.open = null; UI.fopen = false; return renderPop();
+    case 'close-pop': if (!b.dataset.x && ev.target !== b) return; if (UI.reqEdit) { UI.reqEdit = null; return renderPop(); } if (UI.stockEdit) { UI.stockEdit = null; return renderPop(); } if (UI.retEdit) { UI.retEdit = null; return renderPop(); } if (UI.matEdit) { UI.matEdit = null; return renderPop(); } if (UI.leaveEdit) { UI.leaveEdit = null; return renderPop(); } UI.leavePerson = null; UI.itemEdit = null; UI.workPerson = null; if (UI.task) { UI.task = null; return renderPop(); } UI.open = null; UI.fopen = false; return renderPop();
     case 'filters': UI.fopen = true; return renderPop();
     case 'prod-open': UI.prodOpen = !UI.prodOpen; return renderPop();
     case 'prod-sub': UI.prod = v; UI.sub = b.dataset.sub; UI.prodOpen = false; return render();
@@ -2417,6 +2477,10 @@ document.addEventListener('keydown', ev => {
   else if (ev.key === 'Escape' && (UI.open || UI.fopen)) { UI.open = null; UI.fopen = false; renderPop(); }
 });
 document.addEventListener('input', ev => {
+  if (UI.reqEdit) {
+    if (ev.target.id === 'rq-name') { UI.reqEdit.name = ev.target.value; return; }
+    if (ev.target.id === 'rq-note') { UI.reqEdit.note = ev.target.value; return; }
+  }
   if (UI.matEdit) {
     if (ev.target.dataset.mat) { UI.matEdit.vals[ev.target.dataset.mat] = ev.target.value; return; }
     if (ev.target.id === 'mat-name') { UI.matEdit.name = ev.target.value; return; }
@@ -2515,7 +2579,7 @@ async function start() {
   await fullLoad();
   if (!live) {
     live = true;
-    api.subscribe({ orders: onOrderChange, tasks: onTaskChange, notes: onNoteChange, config: onConfigChange, stock: onStockChange, returns: onReturnsChange, status: onLiveStatus });
+    api.subscribe({ orders: onOrderChange, tasks: onTaskChange, notes: onNoteChange, config: onConfigChange, stock: onStockChange, returns: onReturnsChange, requests: onRequestsChange, status: onLiveStatus });
     // safety net in case a live update was missed: a light catch-up every 3 minutes while on screen
     setInterval(() => { if (!document.hidden) refresh(); }, 3 * 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

@@ -121,6 +121,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
 - **Profile:**
   - Personal tasks: admin sees and assigns everyone's; a member sees only their own and can only tick the admin's tasks.
   - Settings are editable by everyone.
+  - "Заявка за материал" (button for everyone; `material_requests`): a small form with "Материал" (free text) and "Бележка". The sender sees "Моите заявки (n)" and can remove an open one. The admin sees "Заявки за материал (n)" at the top of the Profile, marks each "Готово" ("Върни" undoes it; the last 5 done stay listed), gets a big notice when a new one arrives while the app is open, and the open ones count in the badge on "Профил". There are no push notifications: a closed app shows nothing until it is opened.
   - Theme switch.
   - Admin only: statistics (today / 7 days / repeat customers), work per person (`work_stats`, popup per person) and leave tracking. The owner will finish leave in December and open it to members from the new year.
 - **Sign-up:** needs the invite code, which is in `private.settings`. Never write the code anywhere.
