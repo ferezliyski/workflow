@@ -117,6 +117,8 @@ table.stock-in .field{min-height:40px;padding:0 4px;text-align:center}
 .cod{font-weight:800;font-size:16px}
 .cod:empty{display:none}
 .cod .paidtxt{font-weight:600;font-size:13px;color:var(--soft)}
+.lnk{display:inline-flex;align-items:center;margin-top:8px;text-decoration:none}
+.lnk-btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .cod-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #f-total{margin-top:12px}
 .iprice{font-size:13.5px;font-weight:700}
@@ -549,7 +551,12 @@ const catOf = it => { if (!it.design) return ''; const n = it.design.replace(/ \
 const itemLabel = it => [catOf(it), it.design, it.qty > 1 ? `${it.qty}× ${it.name}` : it.name, it.size, it.color].filter(Boolean).join(' · ');
 // same text as itemLabel, with the name of the product (the design, or the product itself when there is no design) in blue
 const itemLabelHtml = it => { const nm = it.qty > 1 ? `${it.qty}× ${it.name}` : it.name, b = v => `<span class="pn">${e(v)}</span>`; return [catOf(it) && e(catOf(it)), it.design && b(it.design), it.design ? e(nm) : b(nm), it.size && e(it.size), it.color && e(it.color)].filter(Boolean).join(' · '); };
-const designsOf = typeId => (D.designs || []).filter(x => x.active !== false && x.kind === 'single' && x.product_type_id === typeId);
+// a Meivi t-shirt design fits all three Meivi cuts, so it carries no product type
+const designsOf = typeId => { const t = (D.types || []).find(x => x.id === typeId), meiviTee = !!t && t.is_tshirt && / Meivi$/.test(t.name);
+  return (D.designs || []).filter(x => x.active !== false && x.kind === 'single' && (x.product_type_id === typeId || (meiviTee && x.brand === 'Meivi' && !x.product_type_id))); };
+// what the courier collects: the products plus the delivery (site orders carry the delivery price)
+const codOf = o => o.price == null ? null : Number(o.price) + Number(o.delivery_price || 0);
+const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
 // the design field is a list you can type in: typing narrows the list (by name or category), a tap picks
 const designList = (pre, typeId, q) => {
   const n = String(q || '').toLowerCase().trim();
@@ -635,7 +642,7 @@ function cardHtml(o) {
   else if (unconfirmed(o)) orderRow = nowRow('Потвърждение по телефона', 'wait', 'confirm', o.id, 'Потвърди');
   else if (allReady && !o.packed_at) orderRow = nowRow('Опаковане', 'work', 'pack', o.id, 'Напред');
   else if (allReady) orderRow = nowRow('Изпращане', 'work', 'send-open', o.id, 'Изпрати') +
-    ((o.address || o.phone || o.price != null) ? `<p class="ship">${e([shipName(o), o.phone, o.address, money(o.price) && (o.paid || o.paid_manual ? 'Платена ' : 'НП ') + money(o.price)].filter(Boolean).join(' · '))}</p>` : '');
+    ((o.address || o.phone || o.price != null) ? `<p class="ship">${e([shipName(o), o.phone, o.address, money(o.price) && (o.paid || o.paid_manual ? 'Платена ' : 'НП ') + money(codOf(o))].filter(Boolean).join(' · '))}</p>` : '');
   return `<article class="card ${o.urgent ? 'urgent' : ''}" data-act="open" data-id="${o.id}" role="button" tabindex="0" aria-label="Поръчка ${o.num}, подробности">
     <div class="card-top">
       <div class="row1"><span class="num">#${o.num}</span><span class="who">${e(o.customer || 'Без име')}${star(o)}</span><span class="src">${e(src)}</span></div>
@@ -733,6 +740,7 @@ function bodyHtml(o) {
         : !o.waybill_at && retCovers(it) ? `<button class="btn ret-btn" data-act="ret-take" data-id="${it.id}">↩ Вземи от Returns</button>` : ''}
       ${it.custom_design ? '<p class="small muted">Персонален дизайн</p>' : ''}
       ${it.note ? `<p class="small">${e(it.note)}</p>` : ''}
+      ${safeUrl(it.link) ? `<a class="copy lnk" href="${e(it.link)}" target="_blank" rel="noopener">Снимки на клиента</a>` : ''}
       <div class="steps">${steps}${photo}</div></div>`;
   }).join('') + (UI.itemEdit && UI.itemEdit.orderId === o.id && !UI.itemEdit.itemId
     ? `<div class="item">${itemEditorHtml(o)}</div>`
@@ -754,9 +762,9 @@ function bodyHtml(o) {
     <label class="lbl" for="adr-${o.id}">Адрес за доставка${o.delivery ? ' · ' + e(o.delivery) : ''}</label>
     <input class="field" id="adr-${o.id}" data-field="address" data-id="${o.id}" value="${e(o.address)}" autocomplete="off">
     ${o.paid_manual
-      ? `<span class="lbl">Наложен платеж</span><p class="cod">${e(money(0))} <span class="paidtxt">${e(PAID_TXT[o.paid_manual])}</span> <button class="link" data-act="paid" data-v="" data-id="${o.id}">Върни</button></p>`
+      ? `<span class="lbl">Наложен платеж</span><p class="cod">${e(money(o.paid_manual === 'order' ? Number(o.delivery_price || 0) : 0))} <span class="paidtxt">${e(PAID_TXT[o.paid_manual])}</span> <button class="link" data-act="paid" data-v="" data-id="${o.id}">Върни</button></p>`
       : itemsOf(o).some(it => it.price != null)
-      ? `<span class="lbl">${o.paid ? 'Платена с карта' : 'Наложен платеж'}</span><div class="cod-row"><p class="cod">${e(money(o.price))}</p>${payBtn}</div>`
+      ? `<span class="lbl">${o.paid ? 'Платена с карта' : 'Наложен платеж'}</span><div class="cod-row"><p class="cod">${e(money(codOf(o)))}</p>${payBtn}</div>${o.delivery_price != null ? `<p class="small muted">Продукти ${e(money(o.price))} · Доставка ${e(money(o.delivery_price))}</p>` : ''}`
       : `<label class="lbl" for="prc-${o.id}">Цена (наложен платеж), €</label>
     <div class="inline"><input class="field" id="prc-${o.id}" data-field="price" data-id="${o.id}" value="${e(priceInput(o.price))}" inputmode="decimal" autocomplete="off">${payBtn}</div>`}
     ${o.note ? `<p class="small" style="margin-top:8px">${e(o.note)}</p>` : ''}
@@ -2044,6 +2052,7 @@ function moreBox(id) {
   askBox(`<button class="btn ghost" data-act="task-new" data-order="${o.id}">+ Задача</button>
     <button class="btn ghost" data-act="urgent" data-id="${o.id}">${o.urgent ? 'Махни „спешна“' : 'Отбележи като спешна'}</button>
     <button class="btn danger" data-act="delete" data-id="${o.id}">${UI.armed === o.id ? 'Натисни пак, за да изтриеш' : 'Изтрий поръчката'}</button>
+    ${isAdmin() && safeUrl(o.shop_url) ? `<a class="btn ghost lnk-btn" href="${e(o.shop_url)}" target="_blank" rel="noopener">Отвори в сайта</a>` : ''}
     <button class="btn dark" data-act="ask-x" data-x="1">Затвори</button>`);
 }
 function showNotice(icon, title, text) {

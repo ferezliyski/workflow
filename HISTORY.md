@@ -89,6 +89,7 @@ This file continues the work from an earlier chat with Claude. Read it together 
     - Not done, his call for later: "Моите / Всички" on the orders list (each person picks their stages once in the Profile and the list opens on their own work).
 22. **18.11, one way to the photo shoot** (version 20261118-2135). The yellow "Изпрати за снимане" button on each product is gone (it sat next to the stages and looked like one). Only "Заяви за снимане" stays, and only while the order is not packed. A request on an order that is already made sends it right away. "Върната от снимане" still shows while a product is at the shoot.
 23. **18.11, "За снимане" list** (version 20261118-2145). An order at the photo shoot no longer stays in the main list: it moves behind a dashed "📷 За снимане (n)" button at the top, like "Чакат размер", and returns when it is marked "Върната".
+24. **30.11, orders from meivi.bg** (version 20261130-1442). Meivi moved from Shopify to WordPress + WooCommerce, so it got its own way in: the address `meivi-order`, the 194 designs of the shop loaded, delivery price shown separately, a button to the customer's photos, XXL counted as 2XL. Owner's choices: gifts keep "Дизайн" and "Одобрение", every site order is confirmed by phone. Not connected yet: the secret is not set and the shop side is not built.
 
 ## Still to do (in the owner's order)
 

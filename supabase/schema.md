@@ -18,9 +18,9 @@ Snapshot of the live schema on 2026-11-18. The live database is the source of tr
   - packing: packed_at/by
   - completion: waybill_at/by (= "Завършена"), tracking
   - record: created_by, created_at, updated_at
-  - from the store: shop_order_id (Shopify order id, unique per brand), shop_name (e.g. #1005), delivery (shipping method title), paid (paid online), cancelled_at (cancelled in the store)
+  - from the store: shop_order_id (Shopify order id, unique per brand), shop_name (e.g. #1005), delivery (shipping method title), paid (paid online), cancelled_at (cancelled in the store), delivery_price (what the customer pays for delivery; cash on delivery = price + delivery_price), shop_url (the order in the shop's admin)
   - paid_manual: null | 'order' (products paid, customer pays delivery) | 'all' (products and delivery paid). Set by hand with the "Платена" button; cash on delivery is then shown as 0. `price` keeps the sum (statistics). Shopify never touches it.
-- **items**: id, order_id, product_type_id, name, is_tshirt, size, color, qty, price (per piece; null on old orders), design (name of the ready print, '' if none), sku (from the store), custom_design, note, photo_at/by (= on photo shoot), sort, created_at
+- **items**: id, order_id, product_type_id, name, is_tshirt, size, color, qty, price (per piece; null on old orders), design (name of the ready print, '' if none), sku (from the store; for meivi.bg the shop's product id), link (page with the customer's photos, personal gifts from meivi.bg), custom_design, note, photo_at/by (= on photo shoot), sort, created_at
 - **designs**: id, brand, name, category (from the SKU prefix, see `private.shop_category`; shown before the design name), kind ('single' | 'set'), sku (single: SKU without `-BLACK-3`; set: whole SKU), product_type_id, shop_product_id, active. The catalogue of ready prints, filled from Shopify. Members can only read.
 - **shop_events**: log of what arrived from the stores (brand, topic, shop_order_id, result, received_at). No customer data. Admin can read.
 - **stock_moves**: id, product_type_id, size, color, delta (+ in, − out), kind ('load' | 'scrap' | 'press' | 'count' = inventory difference), item_id (for 'press'), created_by, created_at. Every change of the blank stock is a row. Members can insert and delete only 'load', 'scrap' and 'count' rows (as themselves); 'press' rows come from a trigger.
@@ -81,3 +81,16 @@ members, options, product_types, product_type_stages, orders, tasks, order_notes
   - `fulfillments/create|update`: fill `tracking` (the order is NOT completed automatically).
   - `products/create|update|delete`: keep `designs` up to date.
 - Cash on delivery (`orders.price`) = sum of item prices, without delivery.
+
+## Meivi shop (meivi.bg, WordPress + WooCommerce; Shopify is closed for Meivi)
+
+- Edge Function `meivi-order` (source in `supabase/functions/meivi-order/`, verify_jwt off). URL: `https://aetwuxgetazirjnacnuu.supabase.co/functions/v1/meivi-order`.
+- It checks `X-Meivi-Signature` (base64 HMAC-SHA256 of the raw body) with the secret `MEIVI_SECRET` (the owner types the same value in the shop's settings). Without the secret it answers 401. Event `ping` answers `pong`.
+- Then it calls `public.meivi_event(event, payload)` (service role only). The contract with the shop is in `docs/meivi-vrazka-otgovor.md`.
+  - `order.created`: makes the order (brand Meivi, channel 'Сайт', needs_confirm = true, shop_name '#number', unique per brand by shop_order_id). A second delivery answers `duplicate`.
+  - Products (`private.meivi_add_items`): `tee` by cut → Мъжка/Дамска/Oversize Meivi; `hudi` → Худи; `book`, `mini`, `digit`, `kartina`, `car` → the gift types with ALL their stages (design and approval stay); `pair-*` → one product per piece, price split; anything else → item without stages and the note 'Непознат продукт от сайта: провери го'. T-shirts and hoodies get the non-optional stages only.
+  - Sizes go through `private.meivi_size` (XXL = 2XL, XXXL = 3XL). Colours are matched by the first three letters. Design name = the shop name without the leading "Тениска/Тениски/Худи/Худита" (`private.meivi_design`).
+  - `order.updated`: updates customer, address, delivery, payment; replaces the products only while no stage is done; otherwise adds the note '⚠ Променена в сайта: провери продуктите' when the sum changed.
+  - `order.cancelled` sets cancelled_at. `order.tracking` fills `tracking` with all numbers (not completed automatically).
+  - `product.saved` / `product.deleted` keep `designs` (brand Meivi, sku = shop product id). Meivi t-shirt designs have NO product_type_id: one design fits the three Meivi cuts (the app's `designsOf` knows this). Hoodie designs point to 'Худи'. Sets have kind 'set'.
+- Every call is logged in `shop_events` (brand 'Meivi').

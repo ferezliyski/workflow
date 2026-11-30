@@ -1,0 +1,51 @@
+# Reply from the Workflow session: orders from meivi.bg
+
+Written on 2026-11-30, in answer to `meivi-wp/docs/workflow-vrazka.md`. The receiving side is built and live. It answers 401 until the secret is set.
+
+## 1. The address to call
+
+`https://aetwuxgetazirjnacnuu.supabase.co/functions/v1/meivi-order`
+
+- POST, JSON, UTF-8. Headers exactly as you proposed: `X-Meivi-Signature` (base64 of HMAC-SHA256 of the raw body), `X-Meivi-Event`, `X-Meivi-Delivery`.
+- Answers: 200 with a short text (`created`, `duplicate`, `updated`, `tracking`, `cancelled`, `product`, `no change`, `ignored`); 401 for a wrong signature or a missing secret; 400 for broken JSON; 500 when the order could not be stored (retry it).
+- A test call: event `ping` with any JSON body answers `pong` when the signature is right. Nothing is stored.
+- `order.id` is the key. A second `order.created` for the same id answers `duplicate`.
+
+## 2. The fields: fine as they are, plus these changes
+
+Accepted without change: `order.created`, `order.cancelled`, `order.tracking` and every field in your document.
+
+Please add:
+
+1. **`order.updated`**: the same body as `order.created`, sent when the order is changed in the shop's admin (address, phone, products, sizes, payment). Workflow updates the customer, address, delivery and payment. The products are replaced only while nobody has started work on the order; after that the order gets a note "Променена в сайта: провери продуктите".
+2. **`product.saved`** and **`product.deleted`**, so the design list in Workflow follows the shop. Body: `{ "event": "product.saved", "product": { "id": 85, "name": "Тениска Дзен", "category": "Характери", "kind": "tee", "active": true } }`. `kind` as in the order lines. `product.deleted`: `{ "product": { "id": 85 } }`. Send `product.saved` when a product is published, renamed, moved to another category, or hidden (`active: false`). The 198 products of 2026-11-30 are already loaded from `katalog-meta.xml`.
+3. **Car ornaments** (when they are added to the shop): `kind: "car"`.
+
+How Workflow reads the fields, so you can check it matches:
+
+- `cut`: "Мъжка" → Мъжка Meivi, "Дамска" → Дамска Meivi, "Оувърсайз" → Oversize Meivi. Any other value on a `tee` arrives as an unknown product, so tell me before adding a new cut.
+- `size`: XXL and 2XL are the same, XXXL and 3XL too. Sizes in Workflow: XS–2XL (oversize), S–3XL (men's, women's), XS–3XL (hoodie).
+- `color`: matched by the first three letters ("Черен" → black, "Бял" → white). A new colour needs a word here first.
+- `name`: the leading "Тениска", "Тениски", "Худи", "Худита" is cut off to get the design name ("Тениска Овен" → "Овен"). Keep that naming.
+- `pair-*`: two products, the price split equally between the pieces.
+- `options` are shown as text under the product. `designer_url` (https only) becomes the button "Снимки на клиента".
+- `delivery_price` is shown separately; cash on delivery in Workflow = products + delivery. `paid: true` shows "Платена".
+- `delivery.place`, `address`, `city`, `postcode` are joined into one address line; `delivery.title` is shown next to it.
+- `invoice` goes into the order's note.
+- `order.tracking`: every number in `all`, joined with commas, fills the tracking field. The order is not marked as sent.
+- Every order arrives "за потвърждение": the team calls the customer first.
+- Not used: `email`, `picture`, `line_id`, `currency`, `items_total`, `total`, `cod_amount`, `carrier`, `type`.
+
+## 3. The secret
+
+The owner makes it up himself: at least 32 random letters and digits (the function refuses anything shorter than 16). He pastes the same value in two places:
+
+- Supabase → project "workflow-porachki" → Edge Functions → Secrets → new secret named `MEIVI_SECRET`;
+- the settings screen in the shop's admin.
+
+It is never written in a chat, a file or a commit.
+
+## Before real orders flow
+
+- Send a `ping`, then one test order; the Workflow session will check how it arrived and delete it.
+- The two real orders already in the shop were typed into Workflow by hand (they are sent already). Do not send them again: they would arrive a second time.

@@ -114,6 +114,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - copy buttons for name, address and phone;
   - Viber button next to the phone number;
   - price per product (typed by hand, per piece); cash on delivery = the sum, without delivery;
+  - orders from meivi.bg carry the delivery price (`orders.delivery_price`): the order shows "Продукти … · Доставка …" and cash on delivery = both (`codOf`); "Платена → Само поръчката" then leaves the delivery to collect. Personal gifts show the button "Снимки на клиента" (`items.link`); the admin has "Отвори в сайта" in "Още";
   - "Платена": a small button next to the cash-on-delivery sum (next to the price field on orders with one hand-typed total). A centred window asks "Само поръчката" / "Поръчката и доставката" (`orders.paid_manual`); cash on delivery then shows 0 € with that text; "Върни" undoes it. The card badge "Платена" is green.
   - Bottom of the order window: "📷 Заяви за снимане" and "Още". "Още" opens a centred window with "+ Задача", "Отбележи като спешна", "Изтрий поръчката" (two taps) and "Затвори".
   - design (ready print) per t-shirt, picked from the catalogue loaded from the store (`designs`).
@@ -138,7 +139,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
 
 1. **Shopify sync** for both stores (Slash, Meivi). The Slash side is built (18.11.2026); see `supabase/schema.md` → "Shopify sync".
    - Still to do for Slash: the owner adds the webhooks in Shopify (Settings → Notifications → Webhooks, URL with `?shop=slash`; topics: Order creation, Order update, Order cancellation, Fulfillment creation, Fulfillment update, Product creation, Product update, Product deletion) and puts the signing secret in Supabase as `SHOPIFY_SECRET_SLASH`. Guide him step by step. Then test with a real order.
-   - Meivi: when the store is finished, review its products (personal gifts have extra fields), map them to product types, load the designs, add the webhooks with `?shop=meivi`.
+   - Meivi is NOT on Shopify any more: since 30.11.2026 meivi.bg is WordPress + WooCommerce. Its orders come through the Edge Function `meivi-order` (see `supabase/schema.md` → "Meivi shop" and `docs/meivi-vrazka-otgovor.md`). Built on 30.11.2026; waiting for the owner to set the secret `MEIVI_SECRET` in Supabase and in the shop, and for the shop side (built in the separate "MEIVI Claude" session) to send a test order. Car ornaments are not in the shop yet.
    - Open decisions: complete the order automatically when izprati.bg adds tracking? What to do with orders paid online (now shown as "Платена", price still counts)?
    - Manual orders stay only in the app; they are not created in Shopify.
 2. Deactivate a member (someone leaves the team) without deleting their history.
