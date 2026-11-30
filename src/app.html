@@ -547,7 +547,8 @@ function orderTags(o) {
 const isLate = o => o.due && !o.waybill_at && o.due < today();
 const activeOrders = () => D.orders.filter(o => !o.waybill_at).sort((a, b) =>
   (b.urgent - a.urgent) || ((a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0) || (a.created_at < b.created_at ? -1 : 1));
-const catOf = it => { if (!it.design) return ''; const n = it.design.replace(/ \((дамска|мъжка)\)$/, ''); const d = (D.designs || []).find(x => x.name === n); return d ? d.category : ''; };
+// a piece of a set carries its cut or its own print in brackets: "Любов (дамска)", "Том и Джери (Джери – „Любов е той“)"
+const catOf = it => { if (!it.design) return ''; const all = D.designs || [], d = all.find(x => x.name === it.design) || all.find(x => x.name === it.design.replace(/ \([^()]*\)$/, '')); return d ? d.category : ''; };
 const itemLabel = it => [catOf(it), it.design, it.qty > 1 ? `${it.qty}× ${it.name}` : it.name, it.size, it.color].filter(Boolean).join(' · ');
 // same text as itemLabel, with the name of the product (the design, or the product itself when there is no design) in blue
 const itemLabelHtml = it => { const nm = it.qty > 1 ? `${it.qty}× ${it.name}` : it.name, b = v => `<span class="pn">${e(v)}</span>`; return [catOf(it) && e(catOf(it)), it.design && b(it.design), it.design ? e(nm) : b(nm), it.size && e(it.size), it.color && e(it.color)].filter(Boolean).join(' · '); };

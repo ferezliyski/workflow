@@ -49,3 +49,9 @@ It is never written in a chat, a file or a commit.
 
 - Send a `ping`, then one test order; the Workflow session will check how it arrived and delete it.
 - The two real orders already in the shop were typed into Workflow by hand (they are sent already). Do not send them again: they would arrive a second time.
+
+## Couples sets: `pieces[].print` (added 2026-11-30)
+
+Done on the Workflow side. When `print` is not empty, the piece is shown as "<set name> (<print>)", for example "Том и Джери (Джери – „Любов е той“)", on the order card and inside the order. When it is empty, the piece keeps the cut in brackets ("Любов (дамска)") or just the set's name for hoodies.
+
+Orders 7024 and 7025 can be sent again now ("Изпрати поръчка отново"). Nobody has started work on them, so their products will be replaced and the prints will show.
