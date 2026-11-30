@@ -368,7 +368,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261130-1531';
+const VERSION = '20261130-1536';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1195,13 +1195,14 @@ function viewReturns() {
 }
 function viewMaterials() {
   const M = UI.mat;
-  if (!M || !M.list) return `${storeHead('materials')}<p class="empty">${M && M.err ? e(M.err) : 'Зареждам…'}</p>`;
+  const head = `${storeHead('materials', '<span class="top-btns"><button class="fbtn" data-act="req-open">Заявка</button><button class="fbtn" data-act="mat-new">+ Материал</button></span>')}${requestsHtml(isAdmin())}`;
+  if (!M || !M.list) return `${head}<p class="empty">${M && M.err ? e(M.err) : 'Зареждам…'}</p>`;
   const nameOfMat = id => { const m = M.list.find(x => x.id === id); return m ? m.name : '?'; };
   const rows = M.list.map(m => `<button class="mat-row" data-act="mat-edit" data-id="${m.id}"><span><b>${e(m.name)}</b>${m.low ? `<br><span class="small muted">предупреждение под ${m.low}</span>` : ''}</span>
     <b class="mat-q ${m.qty <= 0 ? 'neg' : m.qty < m.low ? 'low' : ''}">${m.qty}</b></button>`).join('');
   const moves = M.moves.map(x => `<div class="miss-row"><span><b>${x.delta > 0 ? '+' : ''}${x.delta} · ${e(nameOfMat(x.material_id))}</b><br><span class="small muted">${x.kind === 'load' ? 'Заредено' : 'Инвентаризация'} · ${e(nameOf(x.created_by) || '')} · ${e(day(x.created_at))}</span></span>
     <button class="link" data-act="mat-undo" data-id="${x.id}">${UI.armed === 'mm:' + x.id ? 'Натисни пак' : 'Махни'}</button></div>`).join('');
-  return `${storeHead('materials', '<button class="fbtn" data-act="mat-new">+ Материал</button>')}
+  return `${head}
     ${M.list.length ? `<div class="actions" style="margin:0 0 14px"><button class="btn" data-act="mat-open" data-v="load" style="flex:1">Зареждане</button><button class="btn ghost" data-act="mat-open" data-v="count" style="flex:1">Инвентаризация</button></div>
       <section class="block">${rows}</section>` : '<p class="empty">Още няма материали.</p>'}
     ${moves ? `<section class="block"><h2><span>Последни зареждания и инвентаризации</span></h2>${moves}</section>` : ''}`;
@@ -1237,7 +1238,7 @@ function requestsHtml(admin) {
       <br><span class="small muted">${admin ? e(nameOf(r.created_by) || '') + ' · ' : ''}${e(day(r.created_at))}${isDone ? ' · готово ' + e(day(r.done_at)) : ''}</span></span>
     ${admin ? (isDone ? `<button class="link" data-act="req-done" data-id="${r.id}">Върни</button>` : `<button class="copy" data-act="req-done" data-id="${r.id}">Готово</button>`)
       : (isDone ? '' : `<button class="link" data-act="req-del" data-id="${r.id}">${UI.armed === 'req:' + r.id ? 'Натисни пак' : 'Махни'}</button>`)}</div>`;
-  return `<section class="block"><h2><span>${admin ? 'Заявки за материал' : 'Моите заявки'} (${open.length})</span></h2>${open.map(r => row(r, false)).join('')}${done.map(r => row(r, true)).join('')}</section>`;
+  return `<section class="block"><h2><span>${admin ? 'Заявки' : 'Моите заявки'} (${open.length})</span></h2>${open.map(r => row(r, false)).join('')}${done.map(r => row(r, true)).join('')}</section>`;
 }
 function matPopHtml() {
   const E = UI.matEdit, M = UI.mat;
@@ -1761,7 +1762,7 @@ function tasksOf(uid) {
 
 function viewProfile() {
   const admin = isAdmin();
-  const settingsBtn = `<button class="btn wide" data-act="req-open" style="margin-top:8px">Заявка за материал</button>${themeRow()}<button class="btn ghost wide" data-act="tab" data-v="settings" style="margin-top:6px">Настройки</button>`;
+  const settingsBtn = `${themeRow()}<button class="btn ghost wide" data-act="tab" data-v="settings" style="margin-top:6px">Настройки</button>`;
   if (admin && !UI.person) {
     const people = D.members.slice().sort((a, b) => (b.user_id === me.id) - (a.user_id === me.id) || a.name.localeCompare(b.name));
     const rows = people.map(m => {
@@ -1773,7 +1774,6 @@ function viewProfile() {
       </button>`;
     }).join('');
     return `<div class="top"><h1>Профил</h1><span>${e(nameOf(me.id))}</span></div>
-      ${requestsHtml(true)}
       <section class="group"><h2>Екип</h2>${rows}</section>
       <div class="actions" style="margin-top:6px"><button class="btn dark" data-act="tab" data-v="stats" style="flex:1">Статистика</button><button class="btn dark" data-act="tab" data-v="work" style="flex:1">Работа по хора</button></div>
       <button class="btn dark wide" data-act="tab" data-v="leave" style="margin-top:8px">Отпуски</button>
@@ -1792,7 +1792,7 @@ function viewProfile() {
   return `${admin ? '<button class="link back" data-act="person" data-id="">← Екип</button>' : ''}
     <div class="top"><h1>${e(admin ? nameOf(uid) : 'Моите задачи')}</h1><button class="fbtn" data-act="task-new">+ Задача</button></div>
     ${groups}${doneGroup(t.done)}
-    ${admin ? '' : requestsHtml(false) + settingsBtn}`;
+    ${admin ? '' : settingsBtn}`;
 }
 
 function taskPopHtml() {
@@ -1853,8 +1853,8 @@ function render() {
   if (['stats', 'work', 'leave'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
   const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, work: viewWork, leave: viewLeave }[UI.tab]();
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
-  const mine = myOpenCount() + (isAdmin() ? openRequests().length : 0);
-  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(UI.store, 'Склад', STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave'].includes(UI.tab))}</div></nav>
+  const mine = myOpenCount(), asked = isAdmin() ? openRequests().length : 0;
+  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked ? 'materials' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave'].includes(UI.tab))}</div></nav>
     <main class="wrap">${view}</main>
     ${['orders', 'summary', 'done'].includes(UI.tab) ? '<button class="fab" data-act="new">+ Нова поръчка</button>' : ''}`;
   renderPop();

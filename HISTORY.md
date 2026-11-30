@@ -92,6 +92,7 @@ This file continues the work from an earlier chat with Claude. Read it together 
 24. **30.11, orders from meivi.bg** (version 20261130-1442). Meivi moved from Shopify to WordPress + WooCommerce, so it got its own way in: the address `meivi-order`, the 194 designs of the shop loaded, delivery price shown separately, a button to the customer's photos, XXL counted as 2XL. Owner's choices: gifts keep "Дизайн" and "Одобрение", every site order is confirmed by phone. Not connected yet: the secret is not set and the shop side is not built.
 25. **30.11, meivi.bg is connected and live** (first real orders #7023–#7025 arrived by themselves). Couples sets now show which print is on which garment (version 20261130-1516): the shop sends `pieces[].print`, and it is shown in brackets after the set's name.
 26. **30.11, "Заявка за материал"** (version 20261130-1531). Everyone can ask for a material from the Profile (name + note). The owner sees all requests at the top of his Profile, with a notice and a badge. No push notifications to a closed phone (still on the roadmap).
+27. **30.11, the request moved** (version 20261130-1536): the button is now "Заявка" in Склад → Материали, next to "+ Материал", and the requests are listed on that page. The badge moved from "Профил" to "Склад".
 
 ## Still to do (in the owner's order)
 

@@ -97,6 +97,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - An open order whose not-yet-pressed t-shirt matches a free return (same model, design, size, colour; oldest order first) shows "↩ Има в Returns" on its card, needs no blank and never waits for a size.
   - In the order, "↩ Вземи от Returns" links the return to the item and marks all its stages done (no blank is taken). "Върни" undoes it.
 - **Материали** (Склад → "Материали"): packaging stock with no rules. "+ Материал" (name, warning threshold); "Зареждане" adds, "Инвентаризация" sets the counted numbers (stores the difference); yellow under the threshold, red at 0 or below. Not shown in the orders. Automatic use per order was discussed and dropped (rules are not fixed).
+  - "Заявка" (button at the top, next to "+ Материал", for everyone; `material_requests`): a small form with "Материал" (free text) and "Бележка". The requests are listed on the same page, above the stock: a member sees "Моите заявки (n)" and can remove an open one; the admin sees "Заявки (n)" from everyone, marks each "Готово" ("Върни" undoes it; the last 5 done stay listed), gets a big notice when a new one arrives while the app is open, and the open ones show as a badge on "Склад" in the menu (tapping it opens Материали). There are no push notifications: a closed app shows nothing until it is opened. It was first in the Profile; the owner moved it here on 30.11.2026.
 - **End of the flow:**
   1. All products are made, then "Опаковано" (`packed_at`). The order moves to the **Готови** tab, section "За изпращане".
   2. Type the waybill number, then press **Изпрати**. This sets `waybill_at` (= "Завършена") and opens Viber with this draft (brand = Slash or Meivi):
@@ -121,7 +122,6 @@ Open phones reload themselves. They compare `version.txt` with their own version
 - **Profile:**
   - Personal tasks: admin sees and assigns everyone's; a member sees only their own and can only tick the admin's tasks.
   - Settings are editable by everyone.
-  - "Заявка за материал" (button for everyone; `material_requests`): a small form with "Материал" (free text) and "Бележка". The sender sees "Моите заявки (n)" and can remove an open one. The admin sees "Заявки за материал (n)" at the top of the Profile, marks each "Готово" ("Върни" undoes it; the last 5 done stay listed), gets a big notice when a new one arrives while the app is open, and the open ones count in the badge on "Профил". There are no push notifications: a closed app shows nothing until it is opened.
   - Theme switch.
   - Admin only: statistics (today / 7 days / repeat customers), work per person (`work_stats`, popup per person) and leave tracking. The owner will finish leave in December and open it to members from the new year.
 - **Sign-up:** needs the invite code, which is in `private.settings`. Never write the code anywhere.
