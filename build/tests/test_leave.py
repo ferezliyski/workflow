@@ -9,6 +9,7 @@ def run(as_user):
     b = p.chromium.launch(args=['--no-sandbox'])
     page = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme='dark').new_page()
     errs=[]; page.on('pageerror', lambda e: errs.append(str(e))); page.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
+    page.clock.set_fixed_time('2026-11-18T10:00:00')   # the test walks from November 2026 to the Christmas leave; without this it breaks when the month changes
     page.add_init_script(f"window.__asUser = '{as_user}';")
     page.add_init_script(path=os.path.join(ROOT, 'build', 'mock.js'))
     page.goto('file://' + os.path.join(ROOT, 'index.html')); page.wait_for_timeout(300)
