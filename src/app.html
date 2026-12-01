@@ -549,7 +549,8 @@ const unconfirmed = o => o.needs_confirm && !o.confirmed_at;
 const SHIP_STATES = ['prepared', 'transit', 'courier', 'waiting', 'failed', 'delivered', 'returning', 'returned', 'problem'];
 const SHIP_LATE = 4;   // "Чака вземане" from this day on is red
 const sofiaDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia' }).format(d);
-const shipOf = o => (o.shipment && o.shipment.state ? o.shipment : null);
+// a state that belongs to another waybill number (the number was changed by hand) is not shown; the hourly check replaces it
+const shipOf = o => { const s = o.shipment; return s && s.state && (!s.tracking || !o.tracking || String(o.tracking).includes(s.tracking)) ? s : null; };
 // day 1 is the calendar day (Europe/Sofia) on which the state began, the same count as in the shop
 const shipDays = o => { const s = shipOf(o), t = s && s.since ? new Date(s.since) : null; return !t || isNaN(t) ? 0 : Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(t))) / 864e5) + 1; };
 const shipLate = o => { const s = shipOf(o); return !!s && s.state === 'waiting' && shipDays(o) >= SHIP_LATE; };

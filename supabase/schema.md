@@ -70,6 +70,12 @@ To read a function's full definition: `select pg_get_functiondef('public.create_
 
 members, options, product_types, product_type_stages, orders, tasks, order_notes, stock_moves, returns, material_requests
 
+## Econt tracking (orders typed by hand, Slash)
+
+- Extensions `http` (schema extensions) and `pg_cron`. Job `econt-refresh`, every hour at :07: `select private.econt_refresh()`.
+- `private.econt_refresh()`: takes the first 10–15 digit number of `orders.tracking` for orders of the last 90 days that are not cancelled, are not meivi.bg shop orders, and whose `shipment` is missing, not final, or belongs to another number. Posts them (40 per call) to `https://ee.econt.com/services/Shipments/ShipmentService.getShipmentStatuses.json` (public, no login) and updates `orders.shipment` only when it differs. Returns a short text ("asked N, changed M"); `select * from cron.job_run_details order by start_time desc` shows the runs.
+- `private.econt_state(status jsonb)`: one Econt status → the same object the shop sends (`carrier, tracking, state, label, text, since, place, final, url`). Rules as in the shop's `shipments.php`: last event `prepared` → prepared; any `returned_to_sender`/return event → returning (a later `client` → returned); `deliveryTime` or last `client` → delivered; last `failed_delivery` → failed; last `in_delivery_office` and delivery not to a door → waiting; last `courier`/`in_delivery_courier` → courier; otherwise transit. Receipt rows and `instruction`/`redirect` are skipped.
+
 ## Shopify sync
 
 - Edge Function `shopify-webhook` (source in `supabase/functions/shopify-webhook/`, deployed with verify_jwt off). URL: `https://aetwuxgetazirjnacnuu.supabase.co/functions/v1/shopify-webhook?shop=slash` (later `?shop=meivi`).
