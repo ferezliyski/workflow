@@ -118,7 +118,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - orders from meivi.bg carry the delivery price (`orders.delivery_price`): the order shows "Продукти … · Доставка …" and cash on delivery = both (`codOf`); "Платена → Само поръчката" then leaves the delivery to collect. Personal gifts show the button "Снимки на клиента" (`items.link`); the admin has "Отвори в сайта" in "Още";
   - "Платена": a small button next to the cash-on-delivery sum (next to the price field on orders with one hand-typed total). A centred window asks "Само поръчката" / "Поръчката и доставката" (`orders.paid_manual`); cash on delivery then shows 0 € with that text; "Върни" undoes it. The card badge "Платена" is green.
   - Bottom of the order window: "📷 Заяви за снимане" and "Още". "Още" opens a centred window with "+ Задача", "Отбележи като спешна", "Изтрий поръчката" (two taps) and "Затвори".
-  - design (ready print) per t-shirt, picked from the catalogue loaded from the store (`designs`).
+  - design (ready print) per t-shirt, picked from the catalogue loaded from the store (`designs`). Sets for couples (`kind = 'set'`) are in the same list since 1.12.2026: a manual order types each garment of the set as its own product.
 - **Profile:**
   - Personal tasks: admin sees and assigns everyone's; a member sees only their own and can only tick the admin's tasks.
   - Settings are editable by everyone.
