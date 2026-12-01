@@ -66,3 +66,13 @@ The owner wants an order that is marked as completed in the shop (after the wayb
 - Send it once per order. If the status is moved away from completed and back, sending it again is harmless.
 - Nothing is sent to the customer from Workflow on this path (the Viber message is sent only by the "Изпрати" button).
 
+## `order.shipment`: done on the Workflow side (2026-12-01)
+
+The receiving side is live: the event is accepted and answers `shipment` (stored), `no change` (same as the last one) or `ignored` (no `shipment` object). All 2xx.
+
+- Stored per order: the `shipment` object as sent (the newest waybill). `all`, `destination` and `expected` are not used.
+- Shown: a label with `label` on the order card and inside the order next to the tracking number, with `text · place` under it and a "Проследи" button (`url`, https only). `waiting` also shows "ден N", counted as you described (Europe/Sofia), red from day 4. Green for `delivered`; red for `failed`, `returning`, `returned`, `problem`.
+- Filter: in "Готови" a row of choices by state with counts, with the ready choice "Чака 4+ дни".
+- Decision for your point 3: **no state changes the order's stage in Workflow.** Neither `delivered` nor anything after `prepared` marks the order as sent or finished. The owner asked for one rule only (2026-12-01): the order becomes "Завършена" in Workflow when it is marked as completed in the shop, see `order.completed` above. Please send that event.
+- The label is shown only for orders that are loaded in the app: open ones and those finished in the last 30 days.
+

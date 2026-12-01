@@ -156,6 +156,9 @@ td.miss{background:#f6c445;color:#1b1b1b;border-radius:6px;white-space:nowrap}
 .nosize-btn span{color:var(--soft);font-weight:600;font-size:13px}
 .nosize-btn.photo{border-color:var(--photo)}
 .nosize-btn.held{border-color:var(--soft)}
+.ship-now{margin:8px 0 0;line-height:1.9}
+.ship-now .badge.paid{background:#2E9A55;color:#fff}
+.ship-now .copy{margin-left:8px}
 .miss-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .miss-row:last-child{border-bottom:0}
 .card-top .badge.bad{background:var(--on-band);color:var(--band);box-shadow:none}
@@ -463,7 +466,7 @@ const api = window.__mockApi || realApi();
 /* ---------- state ---------- */
 let me = null;
 let D = { members: [], options: [], stageDefs: [], types: [], typeStages: [], orders: [], tasks: [], notes: [], history: [], designs: [], stock: [], returns: [] };
-const UI = { tab: 'orders', filter: 'all', onlyUrgent: false, onlyLate: false, prodOpen: false, brand: 'all', prod: 'all', sub: 'all', fopen: false, open: null, searching: false, q: '', person: null, task: null, showDone: false, statsPeriod: 'month', workPeriod: '7', work: null, workPerson: null, leaveYear: new Date().getFullYear(), leaveMonth: null, leavePerson: null, leaveEdit: null, showHolidays: false, editPhone: null, itemEdit: null, sumMode: 'all', armed: null, store: 'stock', authMode: 'in', authErr: '', busy: false };
+const UI = { tab: 'orders', filter: 'all', onlyUrgent: false, onlyLate: false, prodOpen: false, brand: 'all', prod: 'all', sub: 'all', fopen: false, open: null, searching: false, q: '', person: null, task: null, showDone: false, statsPeriod: 'month', workPeriod: '7', work: null, workPerson: null, leaveYear: new Date().getFullYear(), leaveMonth: null, leavePerson: null, leaveEdit: null, showHolidays: false, editPhone: null, itemEdit: null, sumMode: 'all', shipF: 'all', armed: null, store: 'stock', authMode: 'in', authErr: '', busy: false };
 // "Склад" in the bottom menu: blanks, returned t-shirts and packaging
 const STORE_TABS = ['stock', 'returns', 'materials', 'missing'];
 let F = null; // new-order form
@@ -542,6 +545,16 @@ function itemState(it) {
 }
 const itemsOf = o => (o.items || []).slice().sort((a, b) => a.sort - b.sort);
 const unconfirmed = o => o.needs_confirm && !o.confirmed_at;
+// where the parcel is (orders.shipment: sent by the meivi.bg shop when the courier's state changes; never changes the order's stage)
+const SHIP_STATES = ['prepared', 'transit', 'courier', 'waiting', 'failed', 'delivered', 'returning', 'returned', 'problem'];
+const SHIP_LATE = 4;   // "Чака вземане" from this day on is red
+const sofiaDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia' }).format(d);
+const shipOf = o => (o.shipment && o.shipment.state ? o.shipment : null);
+// day 1 is the calendar day (Europe/Sofia) on which the state began, the same count as in the shop
+const shipDays = o => { const s = shipOf(o), t = s && s.since ? new Date(s.since) : null; return !t || isNaN(t) ? 0 : Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(t))) / 864e5) + 1; };
+const shipLate = o => { const s = shipOf(o); return !!s && s.state === 'waiting' && shipDays(o) >= SHIP_LATE; };
+const shipCls = o => { const st = shipOf(o).state; return st === 'delivered' ? 'paid' : shipLate(o) || ['failed', 'returning', 'returned', 'problem'].includes(st) ? 'urgent' : ''; };
+const shipTxt = o => { const s = shipOf(o); return (s.label || s.state) + (s.state === 'waiting' && shipDays(o) > 0 ? ' · ден ' + shipDays(o) : ''); };
 // "Задържани": the customer was called and did not pick up (up to CALL_MAX calls, one a day); out of the main list, in its own list
 const CALL_MAX = 3;
 const held = o => unconfirmed(o) && (o.call_tries || 0) > 0 && !o.packed_at && !o.waybill_at;
@@ -638,6 +651,7 @@ function cardHtml(o) {
     o.cancelled_at ? '<span class="badge urgent">Отказана в сайта</span>' : '',
     o.paid || o.paid_manual ? '<span class="badge paid">Платена</span>' : '',
     o.urgent ? '<span class="badge urgent">Спешна</span>' : '',
+    shipOf(o) ? `<span class="badge ${shipCls(o)}">📦 ${e(shipTxt(o))}</span>` : '',
     held(o) ? `<span class="badge ${o.call_tries >= CALL_MAX ? 'urgent' : ''}">📞 ${e(callTxt(o))}</span>` : '',
     isLate(o) ? `<span class="badge late">Закъснява · ${e(day(o.due))}</span>` : (o.due && !o.waybill_at ? `<span class="badge">до ${e(day(o.due))}</span>` : ''),
     o.photo_req && !o.packed_at && !o.waybill_at ? '<span class="badge photo-req">📷 Заявена за снимане</span>' : '',
@@ -797,6 +811,8 @@ function bodyHtml(o) {
     </div></div>
     <label class="lbl" for="trk-${o.id}">Номер на товарителница</label>
     <input class="field" id="trk-${o.id}" data-field="tracking" data-id="${o.id}" value="${e(o.tracking)}" inputmode="text" autocomplete="off">
+    ${shipOf(o) ? `<p class="ship-now"><span class="badge ${shipCls(o)}">📦 ${e(shipTxt(o))}</span>${safeUrl(o.shipment.url) ? `<a class="copy lnk" href="${e(o.shipment.url)}" target="_blank" rel="noopener">Проследи</a>` : ''}
+      ${[o.shipment.text, o.shipment.place].filter(Boolean).length ? `<br><span class="small muted">${e([o.shipment.text, o.shipment.place].filter(Boolean).join(' · '))}</span>` : ''}</p>` : ''}
     ${o.waybill_at
       ? `<p class="sent">✓ Завършена · ${e(nameOf(o.waybill_by) || '')} · ${e(day(o.waybill_at))} <button class="link" data-act="unsend" data-id="${o.id}">Върни</button></p>`
       : `<div class="actions send"><button class="btn" data-act="send" data-id="${o.id}">Изпрати</button><button class="btn ghost" data-act="send" data-v="quiet" data-id="${o.id}">Изпрати без съобщение</button></div>
@@ -1162,11 +1178,18 @@ function viewDone() {
   const sent = D.orders.filter(o => o.waybill_at).sort((a, b) => (a.waybill_at < b.waybill_at ? 1 : -1));
   const mode = UI.doneMode === 'sent' ? 'sent' : 'send';
   const seg = (v, l, n) => `<button class="chip" data-act="done-mode" data-v="${v}" aria-pressed="${mode === v}">${l} (${n})</button>`;
+  // the parcel row: shown when some order of this list has a parcel state; "Чака 4+ дни" is the ready choice for calling the customers
+  const list = mode === 'send' ? toSend : sent, withShip = list.filter(shipOf);
+  const hit = (o, f) => f === 'all' || (f === 'late' ? shipLate(o) : !!shipOf(o) && shipOf(o).state === f);
+  const states = SHIP_STATES.filter(st => withShip.some(o => o.shipment.state === st));
+  const lateN = withShip.filter(shipLate).length;
+  if (UI.shipF !== 'all' && !list.some(o => hit(o, UI.shipF))) UI.shipF = 'all';
+  const sf = (v, l, n) => `<button class="chip" data-act="ship-f" data-v="${v}" aria-pressed="${UI.shipF === v}">${e(l)} (${n})</button>`;
+  const row = withShip.length ? `<div class="scroll" id="pcar">${sf('all', 'Всички', list.length)}${lateN ? sf('late', `Чака ${SHIP_LATE}+ дни`, lateN) : ''}${states.map(st => sf(st, withShip.find(o => o.shipment.state === st).shipment.label || st, withShip.filter(o => o.shipment.state === st).length)).join('')}</div>` : '';
+  const shown = list.filter(o => hit(o, UI.shipF));
   return `<div class="top"><h1>Готови <span class="h-n">(${toSend.length + sent.length})</span></h1></div>
-    <div class="seg">${seg('send', 'За изпращане', toSend.length)}${seg('sent', 'Завършени', sent.length)}</div>
-    ${mode === 'send'
-      ? (toSend.length ? toSend.map(cardHtml).join('') : '<p class="empty" style="padding:14px 8px 24px">Няма опаковани поръчки за изпращане.</p>')
-      : `${sent.length ? sent.map(cardHtml).join('') : '<p class="empty" style="padding:14px 8px">Още няма завършени поръчки.</p>'}`}`;
+    <div class="seg">${seg('send', 'За изпращане', toSend.length)}${seg('sent', 'Завършени', sent.length)}</div>${row}
+    ${shown.length ? shown.map(cardHtml).join('') : `<p class="empty" style="padding:14px 8px 24px">${mode === 'send' ? 'Няма опаковани поръчки за изпращане.' : 'Още няма завършени поръчки.'}</p>`}`;
 }
 
 function storeHead(mode, right) {
@@ -2210,7 +2233,8 @@ document.addEventListener('click', async ev => {
     case 'prod-car': UI.prod = UI.prod === v ? 'all' : v; UI.sub = 'all'; return render();
     case 'prod': UI.prod = v; UI.sub = 'all'; UI.prodOpen = false; return render();
     case 'sub': UI.sub = v; UI.filter = 'all'; return render();
-    case 'done-mode': UI.doneMode = v; return render();
+    case 'done-mode': UI.doneMode = v; UI.shipF = 'all'; return render();
+    case 'ship-f': UI.shipF = UI.shipF === v ? 'all' : v; return render();
     case 'store': UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; UI.store = v; UI.tab = v; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock') setTimeout(loadStockMoves, 0); return render();
     case 'sum-mode': UI.sumMode = v; return render();
     case 'open': UI.task = null; UI.editPhone = null; UI.itemEdit = null; UI.open = id; return renderPop();
