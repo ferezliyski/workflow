@@ -1225,13 +1225,12 @@ async function saveRequest() {
 const openRequests = () => (D.requests || []).filter(r => !r.done_at);
 function requestsHtml(admin) {
   const open = openRequests().slice().reverse();
-  const done = (D.requests || []).filter(r => r.done_at).sort((a, b) => a.done_at < b.done_at ? 1 : -1).slice(0, 5);
-  if (!open.length && !done.length) return '';
-  const row = (r, isDone) => `<div class="miss-row"><span><b>${isDone ? '✓ ' : ''}${e(r.name)}</b>${r.note ? `<br><span class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">${e(r.note)}</span>` : ''}
-      <br><span class="small muted">${admin ? e(nameOf(r.created_by) || '') + ' · ' : ''}${e(day(r.created_at))}${isDone ? ' · готово ' + e(day(r.done_at)) : ''}</span></span>
-    ${admin ? (isDone ? `<button class="link" data-act="req-done" data-id="${r.id}">Върни</button>` : `<button class="copy" data-act="req-done" data-id="${r.id}">Готово</button>`)
-      : (isDone ? '' : `<button class="link" data-act="req-del" data-id="${r.id}">${UI.armed === 'req:' + r.id ? 'Натисни пак' : 'Махни'}</button>`)}</div>`;
-  return `<section class="block"><h2><span>${admin ? 'Заявки' : 'Моите заявки'} (${open.length})</span></h2>${open.map(r => row(r, false)).join('')}${done.map(r => row(r, true)).join('')}</section>`;
+  if (!open.length) return '';
+  const row = r => `<div class="miss-row"><span><b>${e(r.name)}</b>${r.note ? `<br><span class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">${e(r.note)}</span>` : ''}
+      <br><span class="small muted">${admin ? e(nameOf(r.created_by) || '') + ' · ' : ''}${e(day(r.created_at))}${r.ordered_at ? ' · поръчано ' + e(day(r.ordered_at)) : ''}</span></span>
+    ${admin ? `<button class="copy" data-act="req-done" data-id="${r.id}">${r.ordered_at ? 'Получено' : 'Поръчано'}</button>`
+      : (r.ordered_at ? '' : `<button class="link" data-act="req-del" data-id="${r.id}">${UI.armed === 'req:' + r.id ? 'Натисни пак' : 'Махни'}</button>`)}</div>`;
+  return `<section class="block"><h2><span>${admin ? 'Заявки' : 'Моите заявки'} (${open.length})</span></h2>${open.map(row).join('')}</section>`;
 }
 function matPopHtml() {
   const E = UI.matEdit, M = UI.mat;
@@ -1846,7 +1845,7 @@ function render() {
   if (['stats', 'work', 'leave'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
   const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, work: viewWork, leave: viewLeave }[UI.tab]();
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
-  const mine = myOpenCount(), asked = isAdmin() ? openRequests().length : 0;
+  const mine = myOpenCount(), asked = isAdmin() ? openRequests().filter(r => !r.ordered_at).length : 0;
   app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked ? 'materials' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave'].includes(UI.tab))}</div></nav>
     <main class="wrap">${view}</main>
     ${['orders', 'summary', 'done'].includes(UI.tab) ? '<button class="fab" data-act="new">+ Нова поръчка</button>' : ''}`;
@@ -2160,8 +2159,15 @@ document.addEventListener('click', async ev => {
     case 'auth-mode': UI.authMode = v; UI.authErr = ''; return render();
     case 'req-open': UI.reqEdit = { name: '', note: '', err: '', busy: false }; return renderPop();
     case 'req-save': return saveRequest();
-    case 'req-done': { const r = (D.requests || []).find(x => x.id === id); if (!r) return; const on = !r.done_at; Object.assign(r, { done_at: on ? new Date().toISOString() : null, done_by: on ? me.id : null }); render();
-      return act(() => api.update('material_requests', id, { done_at: r.done_at, done_by: r.done_by })); }
+    case 'req-done': { const r = (D.requests || []).find(x => x.id === id); if (!r) return;
+      // Поръчано -> Получено (the request leaves the list); "Отмени" in the toast takes the last step back
+      const now = new Date().toISOString(); let ch;
+      if (undo) ch = r.done_at ? { done_at: null, done_by: null } : { ordered_at: null, ordered_by: null };
+      else if (!r.ordered_at) ch = { ordered_at: now, ordered_by: me.id };
+      else ch = { done_at: now, done_by: me.id };
+      Object.assign(r, ch); render();
+      if (!undo) toast(ch.done_at ? 'Получено' : 'Поръчано', 'req-done', id);
+      return act(() => api.update('material_requests', id, ch)); }
     case 'req-del':
       if (UI.armed !== 'req:' + id) { UI.armed = 'req:' + id; return render(); }
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();

@@ -105,7 +105,7 @@
       const r = { id: id(), created_at: now(), ...row };
       if (t === 'tasks') { r.created_by = r.created_by || user.id; r.done_at = null; r.done_by = null; r.updated_at = now(); }
       if (t === 'order_notes') r.author = user.id;
-      if (t === 'material_requests') { r.created_by = r.created_by || user.id; r.done_at = null; r.done_by = null; }
+      if (t === 'material_requests') { r.created_by = r.created_by || user.id; r.done_at = null; r.done_by = null; r.ordered_at = null; r.ordered_by = null; }
       if (t === 'leaves') { r.status = r.status || 'approved'; }
       db[t].push(r);
       if (rt && !window.__silent) {
