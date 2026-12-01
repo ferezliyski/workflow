@@ -2364,7 +2364,11 @@ document.addEventListener('click', async ev => {
     }
     case 'confirm': { if (!undo && unconfirmed(findOrder(id))) return callBox(id);   // after the call: "Вдигна" / "Не вдигна"
       const p = stamp(findOrder(id).confirmed_at); if (p.at && !undo) toast('Отбелязано: потвърждение', 'confirm', id); return act(() => api.update('orders', id, { confirmed_at: p.at, confirmed_by: p.by })); }
-    case 'pack': { const p = stamp(findOrder(id).packed_at); if (p.at && !undo) toast('Опакована · премести се в „Готови“', 'pack', id); return act(() => api.update('orders', id, { packed_at: p.at, packed_by: p.by })); }
+    case 'pack': { const o = findOrder(id), p = stamp(o.packed_at);
+      // the shop already marked it as completed (orders.shop_done_at): packing finishes it here too
+      const fin = o.shop_done_at && p.at && !undo && !o.waybill_at ? { waybill_at: p.at, waybill_by: p.by } : o.shop_done_at && undo && !p.at ? { waybill_at: null, waybill_by: null } : {};
+      if (p.at && !undo) toast(fin.waybill_at ? 'Опакована · завършена в сайта' : 'Опакована · премести се в „Готови“', 'pack', id);
+      return act(() => api.update('orders', id, { packed_at: p.at, packed_by: p.by, ...fin })); }
     case 'send-open': {
       UI.task = null; UI.editPhone = null; UI.itemEdit = null; UI.open = id; renderPop();
       return setTimeout(() => { const f = $(`#trk-${id}`); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 60);

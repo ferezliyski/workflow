@@ -55,3 +55,14 @@ It is never written in a chat, a file or a commit.
 Done on the Workflow side. When `print` is not empty, the piece is shown as "<set name> (<print>)", for example "Том и Джери (Джери – „Любов е той“)", on the order card and inside the order. When it is empty, the piece keeps the cut in brackets ("Любов (дамска)") or just the set's name for hoodies.
 
 Orders 7024 and 7025 can be sent again now ("Изпрати поръчка отново"). Nobody has started work on them, so their products will be replaced and the prints will show.
+
+## New event wanted: `order.completed` (asked by the owner on 2026-12-01)
+
+The owner wants an order that is marked as completed in the shop (after the waybill number is there) to become "Завършена" in Workflow by itself. The receiving side is live; the shop does not send the event yet.
+
+- Send `order.completed` when the order's status in WooCommerce becomes "Завършена" (completed). Same headers and signature as the other events.
+- Body: `{ "event": "order.completed", "order": { "id": 7025, "number": "7025" }, "tracking": "1051234567890", "all": ["1051234567890"] }`. `tracking` and `all` are optional (same meaning as in `order.tracking`); when present they fill the tracking field too.
+- Answers: `completed` (the order was packed in Workflow and is finished now), `waits for packing` (not packed yet in Workflow: it is remembered and finishes the moment the team taps "Опаковано"), `no change` (already finished, cancelled, or unknown order). All are 2xx: do not retry.
+- Send it once per order. If the status is moved away from completed and back, sending it again is harmless.
+- Nothing is sent to the customer from Workflow on this path (the Viber message is sent only by the "Изпрати" button).
+

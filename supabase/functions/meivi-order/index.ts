@@ -4,7 +4,7 @@
 // Headers: X-Meivi-Signature = base64(HMAC-SHA256(raw body, secret)), X-Meivi-Event, X-Meivi-Delivery.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const EVENTS = ["order.created", "order.updated", "order.cancelled", "order.tracking", "product.saved", "product.deleted"];
+const EVENTS = ["order.created", "order.updated", "order.cancelled", "order.tracking", "order.completed", "product.saved", "product.deleted"];
 
 function b64(buf: ArrayBuffer): string {
   let s = "";
