@@ -110,6 +110,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
 - **Other features:**
   - search across all fields;
   - filters: stage, store, product, urgent, late;
+  - product row at the top of "Поръчки" (`#pcar`, 1.12.2026): a sideways-scrolling row of chips "Всички (n)" + one per product that has orders, with the count; all t-shirt cuts are one chip per brand ("Slash тениски", "Meivi тениски"; `grpName`). It sets the same product filter (`UI.prod`); a second tap on the chosen chip goes back to all. The row keeps its sideways position on re-render;
   - repeat-customer ★;
   - order notes; a small ✕ deletes one (tap twice: ✕ → "Изтрий"); shown on your own notes, and on all notes for the admin (same as the database rule);
   - copy buttons for name, address and phone;

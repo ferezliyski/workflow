@@ -368,7 +368,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261201-1635';
+const VERSION = '20261201-1643';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -908,7 +908,9 @@ function renderPop() {
 
 // Products can be grouped (all t-shirt models sit under "Тениски")
 const typeOfItem = it => D.types.find(t => t.id === it.product_type_id) || D.types.find(t => t.name === it.name);
-const groupOf = it => { const t = typeOfItem(it); return (t && t.grp) || it.name; };
+// product groups of the orders list: all t-shirt cuts of a brand are one group ("Slash тениски", "Meivi тениски")
+const grpName = t => t.grp === 'Тениски' ? (/Slash/.test(t.name) ? 'Slash тениски' : 'Meivi тениски') : (t.grp || t.name);
+const groupOf = it => { const t = typeOfItem(it); return t ? grpName(t) : it.name; };
 // Stock of blanks. D.stock = rows { product_type_id, size, color, qty } (qty = what is on the shelf).
 // Stock starts at 0 for every t-shirt type.
 const stockKey = (t, sz, c) => `${t}|${sz}|${c}`;
@@ -955,7 +957,7 @@ function filterData() {
   const brands = [...opts('brand').map(x => x.value).filter(v => brandCounts[v]), ...Object.keys(brandCounts).filter(v => !opts('brand').some(x => x.value === v))];
   if (UI.brand !== 'all' && !brands.includes(UI.brand)) brands.push(UI.brand);
   const all = UI.brand === 'all' ? everything : everything.filter(o => o.brand === UI.brand);
-  const rank = n => { const i = D.types.findIndex(t => (t.grp || t.name) === n); return i < 0 ? 99 : i; };
+  const rank = n => { const i = D.types.findIndex(t => grpName(t) === n); return i < 0 ? 99 : i; };
   const prodCounts = {};
   all.forEach(o => [...new Set(itemsOf(o).map(groupOf))].forEach(n => { prodCounts[n] = (prodCounts[n] || 0) + 1; }));
   const prods = Object.keys(prodCounts).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
@@ -991,7 +993,7 @@ const activeFilters = () => {
   if (UI.onlyLate) out.push({ k: 'late', label: 'Закъснели' });
   return out;
 };
-const pills = () => activeFilters().map(x => `<button class="pill" data-act="f-drop" data-v="${x.k}" aria-label="Махни ${e(x.label)}">${e(x.label)} <span aria-hidden="true">✕</span></button>`).join('');
+const pills = skip => activeFilters().filter(x => x.k !== skip).map(x => `<button class="pill" data-act="f-drop" data-v="${x.k}" aria-label="Махни ${e(x.label)}">${e(x.label)} <span aria-hidden="true">✕</span></button>`).join('');
 
 function filterPopHtml() {
   const f = filterData();
@@ -1084,6 +1086,9 @@ function viewOrders() {
   const f = filterData();
   const active = activeFilters().length;
   const searching = UI.searching && UI.q.trim();
+  // the product row above the list: one chip per product that has orders; the chosen product is not repeated as a pill under it
+  const car = (v, l, n) => `<button class="chip" data-act="prod-car" data-v="${e(v)}" aria-pressed="${UI.prod === v}">${e(l)} (${n})</button>`;
+  const listPills = activeFilters().some(x => x.k !== 'prod' || UI.sub !== 'all') ? pills(UI.sub === 'all' ? 'prod' : '') : '';
   return `<div class="top"><h1>Поръчки <span class="h-n">(${f.everything.length})</span></h1><span class="top-btns">
       <button class="fbtn ${UI.searching ? 'on' : ''}" data-act="search">Търси</button>
       <button class="fbtn ${active ? 'on' : ''}" data-act="filters">Филтри${active ? ` (${active})` : ''}</button></span></div>
@@ -1091,7 +1096,8 @@ function viewOrders() {
     <div id="olist">${searching ? resultsHtml() : `
     ${waiting.length ? `<button class="nosize-btn" data-act="nosize" data-v="1">⚠ Чакат размер (${waiting.length})<span>Виж ›</span></button>` : ''}
     ${shoot.length ? `<button class="nosize-btn photo" data-act="photo-list" data-v="1">📷 За снимане (${shoot.length})<span>Виж ›</span></button>` : ''}
-    ${active ? `<div class="pills on-list">${pills()}<span class="fnow-n">${f.shown.length} от ${f.everything.length}</span></div>` : ''}
+    ${f.prods.length > 1 || UI.prod !== 'all' ? `<div class="scroll" id="pcar">${car('all', 'Всички', f.all.length)}${f.prods.map(n => car(n, n, f.prodCounts[n] || 0)).join('')}</div>` : ''}
+    ${listPills ? `<div class="pills on-list">${listPills}<span class="fnow-n">${f.shown.length} от ${f.everything.length}</span></div>` : ''}
     ${f.shown.length ? f.shown.map(cardHtml).join('') : `<p class="empty">${f.everything.length ? 'Няма поръчки за този избор.' : 'Още няма поръчки. Натисни „Нова поръчка“, за да въведеш първата.'}</p>`}`}</div>`;
 }
 
@@ -1856,9 +1862,11 @@ function render() {
   const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, work: viewWork, leave: viewLeave }[UI.tab]();
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
   const mine = myOpenCount(), asked = isAdmin() ? openRequests().filter(r => !r.ordered_at).length : 0;
+  const carX = ($('#pcar') || {}).scrollLeft || 0;
   app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked ? 'materials' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave'].includes(UI.tab))}</div></nav>
     <main class="wrap">${view}</main>
     ${['orders', 'summary', 'done'].includes(UI.tab) ? '<button class="fab" data-act="new">+ Нова поръчка</button>' : ''}`;
+  if (carX && $('#pcar')) $('#pcar').scrollLeft = carX;
   renderPop();
 }
 
@@ -2186,6 +2194,7 @@ document.addEventListener('click', async ev => {
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
     case 'filter': UI.filter = v; return render();
     case 'brand': UI.brand = v; return render();
+    case 'prod-car': UI.prod = UI.prod === v ? 'all' : v; UI.sub = 'all'; return render();
     case 'prod': UI.prod = v; UI.sub = 'all'; UI.prodOpen = false; return render();
     case 'sub': UI.sub = v; UI.filter = 'all'; return render();
     case 'done-mode': UI.doneMode = v; return render();
