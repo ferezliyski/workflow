@@ -79,6 +79,8 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - Худи XS–3XL.
   - Colours black and white for now. T-shirt variants are grouped in the filters.
 - **Confirmation:** `needs_confirm`, then the customer is called. Until then the order counts as waiting for the customer.
+  - The card button is "Звънях" (1.12.2026). It opens a centred window: "Вдигна" (confirms, the order goes on) / "Не вдигна" (`orders.call_tries` + 1, `call_last` = now).
+  - "Задържани": an unconfirmed order with at least one unanswered call (`held`) leaves the main list and sits behind the dashed button "📞 Задържани (n)" at the top of "Поръчки" (`UI.heldList`, same pattern as "За снимане"); oldest call on top. The card shows "📞 Не вдигна · 2 от 3 · <date>". The rule is one call a day, three calls; after the third the window offers "Изтрий поръчката" instead of "Не вдигна". Nothing is deleted automatically.
 - **Photo shoot:**
   - "Заяви за снимане" (`orders.photo_req`) is the only way to the photo shoot (the manual "Изпрати за снимане" button on each product was removed on 18.11.2026: the owner wants one way). It is not a stage. Marketing flags an order.
     - When the last production stage is finished, the person who finished it sees a big "Предай за снимане" notice. All items get `photo_at` automatically, and `photo_req` is cleared.

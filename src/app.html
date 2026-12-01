@@ -155,6 +155,7 @@ td.miss{background:#f6c445;color:#1b1b1b;border-radius:6px;white-space:nowrap}
 .nosize-btn{display:flex;justify-content:space-between;align-items:center;width:100%;margin:0 0 12px;padding:11px 14px;border-radius:12px;border:2px dashed #e8a317;background:none;color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
 .nosize-btn span{color:var(--soft);font-weight:600;font-size:13px}
 .nosize-btn.photo{border-color:var(--photo)}
+.nosize-btn.held{border-color:var(--soft)}
 .miss-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .miss-row:last-child{border-bottom:0}
 .card-top .badge.bad{background:var(--on-band);color:var(--band);box-shadow:none}
@@ -541,6 +542,18 @@ function itemState(it) {
 }
 const itemsOf = o => (o.items || []).slice().sort((a, b) => a.sort - b.sort);
 const unconfirmed = o => o.needs_confirm && !o.confirmed_at;
+// "Задържани": the customer was called and did not pick up (up to CALL_MAX calls, one a day); out of the main list, in its own list
+const CALL_MAX = 3;
+const held = o => unconfirmed(o) && (o.call_tries || 0) > 0 && !o.packed_at && !o.waybill_at;
+const calledToday = o => !!o.call_last && new Date(o.call_last).toDateString() === new Date().toDateString();
+const callTxt = o => `Не вдигна · ${Math.min(o.call_tries, CALL_MAX)} от ${CALL_MAX} · ${calledToday(o) ? 'днес' : day(o.call_last)}`;
+function callBox(id) {
+  const o = findOrder(id); if (!o) return closeAsk();
+  askBox(`<h2>${e(o.customer || 'Клиентът')}</h2>
+    <button class="btn" data-act="call-yes" data-id="${o.id}">Вдигна</button>
+    ${(o.call_tries || 0) >= CALL_MAX ? `<button class="btn danger" data-act="delete" data-id="${o.id}">Изтрий поръчката</button>` : `<button class="btn ghost" data-act="call-no" data-id="${o.id}">Не вдигна</button>`}
+    <button class="btn dark" data-act="ask-x" data-x="1">Затвори</button>`);
+}
 function orderTags(o) {
   if (o.waybill_at) return ['Изпратена'];
   if (unconfirmed(o)) return ['Чака клиента'];
@@ -625,6 +638,7 @@ function cardHtml(o) {
     o.cancelled_at ? '<span class="badge urgent">Отказана в сайта</span>' : '',
     o.paid || o.paid_manual ? '<span class="badge paid">Платена</span>' : '',
     o.urgent ? '<span class="badge urgent">Спешна</span>' : '',
+    held(o) ? `<span class="badge ${o.call_tries >= CALL_MAX ? 'urgent' : ''}">📞 ${e(callTxt(o))}</span>` : '',
     isLate(o) ? `<span class="badge late">Закъснява · ${e(day(o.due))}</span>` : (o.due && !o.waybill_at ? `<span class="badge">до ${e(day(o.due))}</span>` : ''),
     o.photo_req && !o.packed_at && !o.waybill_at ? '<span class="badge photo-req">📷 Заявена за снимане</span>' : '',
     ...sizeWaitItems(o).map(it => `<span class="badge nosize">⚠ Няма размер ${e([it.size, it.color].filter(Boolean).join(' '))}</span>`),
@@ -647,7 +661,7 @@ function cardHtml(o) {
   }).join('');
   let orderRow = '';
   if (done) orderRow = `<p class="ready">✓ Завършена${o.tracking ? ' · ' + e(o.tracking) : ''}</p>`;
-  else if (unconfirmed(o)) orderRow = nowRow('Потвърждение по телефона', 'wait', 'confirm', o.id, 'Потвърди');
+  else if (unconfirmed(o)) orderRow = nowRow('Потвърждение по телефона', 'wait', 'confirm', o.id, 'Звънях');
   else if (allReady && !o.packed_at) orderRow = nowRow('Опаковане', 'work', 'pack', o.id, 'Напред');
   else if (allReady) orderRow = nowRow('Изпращане', 'work', 'send-open', o.id, 'Изпрати') +
     ((o.address || o.phone || o.price != null) ? `<p class="ship">${e([shipName(o), o.phone, o.address, money(o.price) && (o.paid || o.paid_manual ? 'Платена ' : 'НП ') + money(codOf(o))].filter(Boolean).join(' · '))}</p>` : '');
@@ -940,7 +954,7 @@ const waitsSize = o => sizeWaitItems(o).length > 0;
 // at the photo shoot: out of the main list, in its own "За снимане" list, until every product is brought back
 const atShoot = o => !o.packed_at && !o.waybill_at && itemsOf(o).some(it => it.photo_at);
 function filterData() {
-  const everything = activeOrders().filter(o => !o.packed_at && !waitsSize(o) && !atShoot(o));
+  const everything = activeOrders().filter(o => !o.packed_at && !waitsSize(o) && !atShoot(o) && !held(o));
   // store filter first; everything below is counted within the chosen store
   const brandCounts = {};
   everything.forEach(o => { if (o.brand) brandCounts[o.brand] = (brandCounts[o.brand] || 0) + 1; });
@@ -1059,7 +1073,7 @@ function updateResults() {
 }
 
 function viewOrders() {
-  const waiting = activeOrders().filter(waitsSize);
+  const waiting = activeOrders().filter(o => waitsSize(o) && !held(o));
   if (UI.noSize) {
     if (!waiting.length) UI.noSize = false;
     else return `<button class="link back" data-act="nosize" data-v="">← Поръчки</button>
@@ -1072,6 +1086,14 @@ function viewOrders() {
     else return `<button class="link back" data-act="photo-list" data-v="">← Поръчки</button>
       <div class="top"><h1>За снимане <span class="h-n">(${shoot.length})</span></h1></div>
       ${shoot.map(cardHtml).join('')}`;
+  }
+  // not called today first, oldest call on top
+  const onHold = activeOrders().filter(held).sort((a, b) => (a.call_last || '') < (b.call_last || '') ? -1 : 1);
+  if (UI.heldList) {
+    if (!onHold.length) UI.heldList = false;
+    else return `<button class="link back" data-act="held-list" data-v="">← Поръчки</button>
+      <div class="top"><h1>Задържани <span class="h-n">(${onHold.length})</span></h1></div>
+      ${onHold.map(cardHtml).join('')}`;
   }
   const f = filterData();
   const active = activeFilters().length;
@@ -1086,6 +1108,7 @@ function viewOrders() {
     <div id="olist">${searching ? resultsHtml() : `
     ${waiting.length ? `<button class="nosize-btn" data-act="nosize" data-v="1">⚠ Чакат размер (${waiting.length})<span>Виж ›</span></button>` : ''}
     ${shoot.length ? `<button class="nosize-btn photo" data-act="photo-list" data-v="1">📷 За снимане (${shoot.length})<span>Виж ›</span></button>` : ''}
+    ${onHold.length ? `<button class="nosize-btn held" data-act="held-list" data-v="1">📞 Задържани (${onHold.length})<span>Виж ›</span></button>` : ''}
     ${f.prods.length > 1 || UI.prod !== 'all' ? `<div class="scroll" id="pcar">${car('all', 'Всички', f.all.length)}${f.prods.map(n => car(n, n, f.prodCounts[n] || 0)).join('')}</div>` : ''}
     ${listPills ? `<div class="pills on-list">${listPills}<span class="fnow-n">${f.shown.length} от ${f.everything.length}</span></div>` : ''}
     ${f.shown.length ? f.shown.map(cardHtml).join('') : `<p class="empty">${f.everything.length ? 'Няма поръчки за този избор.' : 'Още няма поръчки. Натисни „Нова поръчка“, за да въведеш първата.'}</p>`}`}</div>`;
@@ -2339,7 +2362,8 @@ document.addEventListener('click', async ev => {
       if (!undo) toast(p.at ? 'Изпратено за снимане' : 'Върнато от снимане', 'photo', id);
       return act(() => api.update('items', id, { photo_at: p.at, photo_by: p.by }));
     }
-    case 'confirm': { const p = stamp(findOrder(id).confirmed_at); if (p.at && !undo) toast('Отбелязано: потвърждение', 'confirm', id); return act(() => api.update('orders', id, { confirmed_at: p.at, confirmed_by: p.by })); }
+    case 'confirm': { if (!undo && unconfirmed(findOrder(id))) return callBox(id);   // after the call: "Вдигна" / "Не вдигна"
+      const p = stamp(findOrder(id).confirmed_at); if (p.at && !undo) toast('Отбелязано: потвърждение', 'confirm', id); return act(() => api.update('orders', id, { confirmed_at: p.at, confirmed_by: p.by })); }
     case 'pack': { const p = stamp(findOrder(id).packed_at); if (p.at && !undo) toast('Опакована · премести се в „Готови“', 'pack', id); return act(() => api.update('orders', id, { packed_at: p.at, packed_by: p.by })); }
     case 'send-open': {
       UI.task = null; UI.editPhone = null; UI.itemEdit = null; UI.open = id; renderPop();
@@ -2407,8 +2431,13 @@ document.addEventListener('click', async ev => {
       return act(() => api.insert('options', { kind: v, value: val, sort: opts(v).length + 1 }), { config: true });
     }
     case 'opt-del': return act(() => api.remove('options', id), { config: true });
-    case 'nosize': UI.noSize = !!v; if (v) UI.photoList = false; render(); return window.scrollTo(0, 0);
-    case 'photo-list': UI.photoList = !!v; if (v) UI.noSize = false; render(); return window.scrollTo(0, 0);
+    case 'call-yes': { const o = findOrder(id); if (!o) return; toast('Отбелязано: потвърждение', 'confirm', id); return act(() => api.update('orders', id, { confirmed_at: new Date().toISOString(), confirmed_by: me.id })); }
+    case 'call-no': { const o = findOrder(id); if (!o) return; const n = (o.call_tries || 0) + (undo ? -1 : 1);
+      if (n < 0) return; if (!undo) toast(`Задържана · ${n} от ${CALL_MAX}`, 'call-no', id);
+      return act(() => api.update('orders', id, undo ? { call_tries: n, ...(n ? {} : { call_last: null }) } : { call_tries: n, call_last: new Date().toISOString() })); }
+    case 'held-list': UI.heldList = !!v; if (v) { UI.noSize = false; UI.photoList = false; } render(); return window.scrollTo(0, 0);
+    case 'nosize': UI.noSize = !!v; if (v) { UI.photoList = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
+    case 'photo-list': UI.photoList = !!v; if (v) { UI.noSize = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
     case 'mat-new': UI.matEdit = { mode: 'item', id: null, name: '', low: '', err: '' }; return renderPop();
     case 'mat-edit': { const m = UI.mat.list.find(x => x.id === id); if (!m) return; UI.matEdit = { mode: 'item', id, name: m.name, low: m.low ? String(m.low) : '', err: '' }; return renderPop(); }
     case 'mat-open': { const vals = {}; if (v === 'count') UI.mat.list.forEach(m => { vals[m.id] = String(m.qty); }); UI.matEdit = { mode: v, vals, err: '' }; return renderPop(); }

@@ -27,6 +27,7 @@ Snapshot of the live schema on 2026-11-18. The live database is the source of tr
 - **stock_levels** (view, security invoker): product_type_id, size, color, qty (= sum of delta), loaded (the cell had a load). Every t-shirt type is counted from 0.
 - **returns**: id, product_type_id, design, size, color, created_by, created_at, used_item_id, used_at, used_by. Made t-shirts that came back. Every member can read and write. Realtime on.
 - **materials** (id, name, low, sort) and **material_moves** (id, material_id, delta, kind 'load' | 'count', created_by, created_at), view **material_levels** (security invoker: materials + qty). Packaging stock, counted by hand only; nothing uses it automatically. Every member can read and write.
+- **orders.call_tries / call_last**: unanswered confirmation calls (count, time of the last one). An unconfirmed order with call_tries > 0 is "Задържана" in the app.
 - **material_requests**: id, name (free text), note, created_by, created_at, ordered_at/by ("Поръчано"), done_at/by ("Получено": the request leaves the list). "Заявка за материал": anyone asks the owner to buy something; not linked to `materials`. A member reads only their own and can delete them while not done; the admin reads all, marks them done and can delete. Insert only as yourself. Realtime on.
 - **item_stages**: id, item_id, stage_key, name, kind, sort, done_at/by. Each item gets its own copy of its stages.
 - **order_notes**: id, order_id, body, author, created_at
