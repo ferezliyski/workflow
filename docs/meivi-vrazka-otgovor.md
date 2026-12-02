@@ -76,3 +76,16 @@ The receiving side is live: the event is accepted and answers `shipment` (stored
 - Decision for your point 3: **no state changes the order's stage in Workflow.** Neither `delivered` nor anything after `prepared` marks the order as sent or finished. The owner asked for one rule only (2026-12-01): the order becomes "Завършена" in Workflow when it is marked as completed in the shop, see `order.completed` above. Please send that event.
 - The label is shown only for orders that are loaded in the app: open ones and those finished in the last 30 days.
 
+## New field wanted: `items[].preview` (asked by the owner on 2026-12-02)
+
+At packing the team cannot tell several pictures (or books) apart without seeing them. The owner wants an icon on the order in Workflow that shows one small picture per personal product. The receiving side and the icon are live; the shop does not send the field yet.
+
+- Add **`preview`** to every item of `order.created` / `order.updated` where the product is made from the customer's material (`kartina`, `book`, `mini`, `digit`, later `car`): an https address of ONE small picture that identifies the product.
+  - 3D картина: the customer's first photo (or the rendered layout, if you have one: whatever looks most like the finished picture).
+  - Специална книга / мини албум: the front cover only.
+  - Цифри: the first photo.
+- Small on purpose: about 400 px on the long side, JPEG or WebP, well under 100 KB. Quality does not matter, it is only for recognising the product. Please make a resized copy; do not send the customer's original file.
+- The address must open without a login (it is shown in an `<img>` inside the Workflow app, on phones) and should keep working for at least 60 days.
+- Leave `preview` empty or out when there is nothing to show (T-shirts, hoodies). `picture` stays unused.
+- Old orders: sending them again ("Изпрати поръчка отново", as `order.updated`) fills the picture even when work on the order has started or it is already sent; the products themselves are not touched in that case. Please resend the open orders with personal products once the field is there (7038 is one of them).
+

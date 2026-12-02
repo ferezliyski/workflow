@@ -156,6 +156,13 @@ td.miss{background:#f6c445;color:#1b1b1b;border-radius:6px;white-space:nowrap}
 .nosize-btn span{color:var(--soft);font-weight:600;font-size:13px}
 .nosize-btn.photo{border-color:var(--photo)}
 .nosize-btn.held{border-color:var(--soft)}
+.card-top .row1{position:relative}
+.card-top .row1.has-thumb{padding-right:48px}
+.thumb-btn{appearance:none;position:absolute;right:0;top:-4px;width:38px;height:32px;border:1.5px solid var(--on-band);border-radius:9px;background:none;font-size:17px;line-height:1;cursor:pointer;padding:0}
+.thumbs{display:flex;flex-direction:column;gap:12px;max-height:62vh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.thumbs figure{margin:0}
+.thumbs img{display:block;width:100%;max-height:300px;object-fit:contain;border-radius:10px;background:var(--bg);min-height:120px}
+.thumbs figcaption{margin-top:5px;font-size:13px;font-weight:600;text-align:center}
 .ship-now{margin:8px 0 0;line-height:1.9}
 .ship-now .badge.paid{background:#2E9A55;color:#fff}
 .ship-now .copy{margin-left:8px}
@@ -372,7 +379,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261201-1815';
+const VERSION = '20261202-1620';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -566,6 +573,14 @@ const shipDays = o => { const s = shipOf(o), t = s && s.since ? new Date(s.since
 const shipLate = o => { const s = shipOf(o); return !!s && s.state === 'waiting' && shipDays(o) >= SHIP_LATE; };
 const shipCls = o => { const st = shipOf(o).state; return st === 'delivered' ? 'paid' : shipLate(o) || ['failed', 'returning', 'returned', 'problem'].includes(st) ? 'urgent' : ''; };
 const shipTxt = o => { const s = shipOf(o); return (s.label || s.state) + (s.state === 'waiting' && shipDays(o) > 0 ? ' · ден ' + shipDays(o) : ''); };
+// small pictures from the shop that tell the products apart (items.thumb: the customer's first photo, a book's front cover).
+// Nothing is loaded in the lists: the pictures are fetched only when the window is opened.
+const thumbsOf = o => itemsOf(o).filter(it => safeUrl(it.thumb));
+function thumbsBox(id) {
+  const o = findOrder(id) || searchPool().find(x => x.id === id); if (!o) return closeAsk();
+  askBox(`<h2>#${o.num} ${e(o.customer || '')}</h2><div class="thumbs">${thumbsOf(o).map(it => `<figure><img src="${e(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>${e(itemLabel(it))}</figcaption></figure>`).join('')}</div>
+    <button class="btn dark" data-act="ask-x" data-x="1">Затвори</button>`);
+}
 // "Задържани": the customer was called and did not pick up (up to CALL_MAX calls, one a day); out of the main list, in its own list
 const CALL_MAX = 3;
 const held = o => unconfirmed(o) && (o.call_tries || 0) > 0 && !o.packed_at && !o.waybill_at;
@@ -692,7 +707,7 @@ function cardHtml(o) {
     ((o.address || o.phone || o.price != null) ? `<p class="ship">${e([shipName(o), o.phone, o.address, money(o.price) && (o.paid || o.paid_manual ? 'Платена ' : 'НП ') + money(codOf(o))].filter(Boolean).join(' · '))}</p>` : '');
   return `<article class="card ${o.urgent ? 'urgent' : ''}" data-act="open" data-id="${o.id}" role="button" tabindex="0" aria-label="Поръчка ${o.num}, подробности">
     <div class="card-top">
-      <div class="row1"><span class="num">#${o.num}</span><span class="who">${e(o.customer || 'Без име')}${star(o)}</span><span class="src">${e(src)}</span></div>
+      <div class="row1 ${thumbsOf(o).length ? 'has-thumb' : ''}"><span class="num">#${o.num}</span><span class="who">${e(o.customer || 'Без име')}${star(o)}</span><span class="src">${e(src)}</span>${thumbsOf(o).length ? `<button class="thumb-btn" data-act="thumbs" data-id="${o.id}" aria-label="Снимка на продукта">🖼</button>` : ''}</div>
       ${badges ? `<div class="badges">${badges}</div>` : ''}
     </div>
     ${rows}${orderRow ? `<div class="prod">${orderRow}</div>` : ''}
@@ -787,7 +802,7 @@ function bodyHtml(o) {
         : !o.waybill_at && retCovers(it) ? `<button class="btn ret-btn" data-act="ret-take" data-id="${it.id}">↩ Вземи от Returns</button>` : ''}
       ${it.custom_design ? '<p class="small muted">Персонален дизайн</p>' : ''}
       ${it.note ? `<p class="small">${e(it.note)}</p>` : ''}
-      ${safeUrl(it.link) ? `<a class="copy lnk" href="${e(it.link)}" target="_blank" rel="noopener">Снимки на клиента</a>` : ''}
+      ${safeUrl(it.thumb) ? `<button class="copy lnk" data-act="thumbs" data-id="${o.id}">🖼 Снимка</button> ` : ''}${safeUrl(it.link) ? `<a class="copy lnk" href="${e(it.link)}" target="_blank" rel="noopener">Снимки на клиента</a>` : ''}
       <div class="steps">${steps}${photo}</div></div>`;
   }).join('') + (UI.itemEdit && UI.itemEdit.orderId === o.id && !UI.itemEdit.itemId
     ? `<div class="item">${itemEditorHtml(o)}</div>`
@@ -2474,6 +2489,7 @@ document.addEventListener('click', async ev => {
     case 'call-no': { const o = findOrder(id); if (!o) return; const n = (o.call_tries || 0) + (undo ? -1 : 1);
       if (n < 0) return; if (!undo) toast(`Задържана · ${n} от ${CALL_MAX}`, 'call-no', id);
       return act(() => api.update('orders', id, undo ? { call_tries: n, ...(n ? {} : { call_last: null }) } : { call_tries: n, call_last: new Date().toISOString() })); }
+    case 'thumbs': return thumbsBox(id);
     case 'held-list': UI.heldList = !!v; if (v) { UI.noSize = false; UI.photoList = false; } render(); return window.scrollTo(0, 0);
     case 'nosize': UI.noSize = !!v; if (v) { UI.photoList = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
     case 'photo-list': UI.photoList = !!v; if (v) { UI.noSize = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
