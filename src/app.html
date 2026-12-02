@@ -565,7 +565,9 @@ const shipCls = o => { const st = shipOf(o).state; return st === 'delivered' ? '
 const shipTxt = o => { const s = shipOf(o); return (s.label || s.state) + (s.state === 'waiting' && shipDays(o) > 0 ? ' · ден ' + shipDays(o) : ''); };
 // small pictures from the shop that tell the products apart (items.thumb: the customer's first photo, a book's front cover).
 // Nothing is loaded in the lists: the pictures are fetched only when the window is opened.
-const thumbsOf = o => itemsOf(o).filter(it => safeUrl(it.thumb));
+// the shop deletes its small copies some time after the order is finished, so the icon goes away 10 days after "Завършена"
+const THUMB_DAYS = 10;
+const thumbsOf = o => o.waybill_at && Date.now() - new Date(o.waybill_at) > THUMB_DAYS * 864e5 ? [] : itemsOf(o).filter(it => safeUrl(it.thumb));
 function thumbsBox(id) {
   const o = findOrder(id) || searchPool().find(x => x.id === id); if (!o) return closeAsk();
   askBox(`<h2>#${o.num} ${e(o.customer || '')}</h2><div class="thumbs">${thumbsOf(o).map(it => `<figure><img src="${e(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>${e(itemLabel(it))}</figcaption></figure>`).join('')}</div>
@@ -792,7 +794,7 @@ function bodyHtml(o) {
         : !o.waybill_at && retCovers(it) ? `<button class="btn ret-btn" data-act="ret-take" data-id="${it.id}">↩ Вземи от Returns</button>` : ''}
       ${it.custom_design ? '<p class="small muted">Персонален дизайн</p>' : ''}
       ${it.note ? `<p class="small">${e(it.note)}</p>` : ''}
-      ${safeUrl(it.thumb) ? `<button class="copy lnk" data-act="thumbs" data-id="${o.id}">🖼 Снимка</button> ` : ''}${safeUrl(it.link) ? `<a class="copy lnk" href="${e(it.link)}" target="_blank" rel="noopener">Снимки на клиента</a>` : ''}
+      ${thumbsOf(o).includes(it) ? `<button class="copy lnk" data-act="thumbs" data-id="${o.id}">🖼 Снимка</button> ` : ''}${safeUrl(it.link) ? `<a class="copy lnk" href="${e(it.link)}" target="_blank" rel="noopener">Снимки на клиента</a>` : ''}
       <div class="steps">${steps}${photo}</div></div>`;
   }).join('') + (UI.itemEdit && UI.itemEdit.orderId === o.id && !UI.itemEdit.itemId
     ? `<div class="item">${itemEditorHtml(o)}</div>`

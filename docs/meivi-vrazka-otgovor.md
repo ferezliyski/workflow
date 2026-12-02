@@ -85,7 +85,7 @@ At packing the team cannot tell several pictures (or books) apart without seeing
   - Специална книга / мини албум: the front cover only.
   - Цифри: the first photo.
 - Small on purpose: about 400 px on the long side, JPEG or WebP, well under 100 KB. Quality does not matter, it is only for recognising the product. Please make a resized copy; do not send the customer's original file.
-- The address must open without a login (it is shown in an `<img>` inside the Workflow app, on phones) and should keep working for at least 60 days.
+- The address must open without a login (it is shown in an `<img>` inside the Workflow app, on phones) and must keep working until the order is finished. The owner's wish (2026-12-02): the small copies need not be kept after that. Workflow stops showing the picture 10 days after the order became "Завършена", so the shop may delete each small copy from then on (for example 14 days after the order was completed in the shop), to save space. Workflow itself stores only the address, not the file.
 - Leave `preview` empty or out when there is nothing to show (T-shirts, hoodies). `picture` stays unused.
 - Old orders: sending them again ("Изпрати поръчка отново", as `order.updated`) fills the picture even when work on the order has started or it is already sent; the products themselves are not touched in that case. Please resend the open orders with personal products once the field is there (7038 is one of them).
 
