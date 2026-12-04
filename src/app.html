@@ -525,6 +525,7 @@ function phoneKey(p) {
   let d = String(p || '').replace(/\D/g, '');
   if (d.startsWith('00359')) d = '0' + d.slice(5);
   else if (d.startsWith('359')) d = '0' + d.slice(3);
+  else if (/^[89]\d{8}$/.test(d)) d = '0' + d;   // a mobile number typed without the leading 0 (seen in site orders)
   return d.length >= 6 ? d : '';
 }
 const otherOrders = o => { const k = phoneKey(o.phone); return k ? D.history.filter(h => h.id !== o.id && phoneKey(h.phone) === k).sort((a, b) => b.num - a.num) : []; };
