@@ -131,6 +131,12 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - Settings are editable by everyone.
   - Theme switch.
   - Admin only: statistics, rebuilt on 4.12.2026 to be read at one glance: period chips, two tiles (orders with "n изпратени · n чакащи", total turnover) and one list with count and sum per row: "Неизпратени", "Изпратени, невзети", "Взети", "Върнати", plus "Изпратени, без данни" (sent, but the courier gave no state: BOX NOW, Speedy, no number) and "Отказани" only when there are any. The split follows the courier's state (`shipGroup`, from `orders.shipment`), not only our "Изпрати"; cancelled orders are not in the turnover. The older breakdowns (store, channel, TikTok accounts, products, months, repeat customers) sit behind "Още". Also work per person (`work_stats`, popup per person) and leave tracking. The owner will finish leave in December and open it to members from the new year.
+  - Admin only: **Финанси** (4.12.2026; button in the Profile, `UI.tab = 'finance'`, tables `expenses`, `finance_costs`, `finance_settings`, readable only by the admin in the database too; loaded when the page opens, no realtime). One month at a time (‹ месец ›). Cash view:
+    - Приходи = orders the customers took in that month (courier state delivered, dated by `shipment.since`, else `waybill_at`), price without delivery; split by brand; "Върнати" with % of the parcels that ended that month.
+    - Разходи = typed by the owner with "+ Разход" (сума, категория, дата, бележка, марка, "Всеки месец"; a monthly one counts in every month from its date until "Спри след този месец"); listed by category, a tap opens the rows, a tap on a row edits or deletes it. If "Върната пратка" has a cost (in "Себестойност"), returned parcels × that cost is added by itself.
+    - Печалба = Приходи − Разходи, with % of the income. "Очакват се" = sent, not taken and not sent (today's state).
+    - "Марж по продукти": taken products of the month with the cost per piece typed in "Себестойност" (per product type). Only for analysis: it is NOT subtracted from the profit, because materials are already typed as expenses.
+    - "По месеци": the last 6 months. Sent orders with no courier data (BOX NOW, Speedy) are not counted as income.
 - **Sign-up:** needs the invite code, which is in `private.settings`. Never write the code anywhere.
 
 ## Owner's UI preferences (follow them)

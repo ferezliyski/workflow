@@ -249,6 +249,25 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .tile b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
 .tile small{font-size:12px;color:var(--soft)}
 .block.st{padding:4px 12px}
+.block.st h2{margin:10px 0 2px}
+.tiles.three{grid-template-columns:1fr 1fr}
+.tiles.three .tile:last-child{grid-column:1 / -1}
+.tile.pos b{color:var(--next)}
+.tile.neg b,td.neg{color:var(--accent)}
+.block h2 .link{font-size:13px;font-weight:600}
+.fin-t td,.fin-t th{font-size:12.5px;padding-left:3px;padding-right:3px}
+.fin-t td.v,.fin-t td.z{white-space:nowrap}
+.fin-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.fin-nav b{font-size:16px}
+.fin-nav .fbtn{min-width:46px;font-size:18px}
+.fin-nav .fbtn:disabled{opacity:.3}
+button.st-row{appearance:none;width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.st-row.sub{padding-left:26px}
+.st-row.sub::before{display:none}
+.st-row.sub .st-l{font-weight:600;color:var(--soft)}
+.fin-ex{appearance:none;display:flex;justify-content:space-between;gap:10px;width:100%;padding:10px 0 10px 12px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.fin-ex span{color:var(--soft);overflow-wrap:anywhere}
+.fin-ex b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .st-row{display:grid;grid-template-columns:1fr auto 104px;gap:10px;align-items:center;padding:13px 0 13px 12px;border-bottom:1px solid var(--line);position:relative}
 .st-row:last-child{border-bottom:0}
 .st-row::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:4px;border-radius:2px;background:var(--soft)}
@@ -389,7 +408,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261204-0753';
+const VERSION = '20261204-0832';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -416,7 +435,7 @@ function realApi() {
         sb.from('orders').select('*, items(*, item_stages(*))').or(`waybill_at.is.null,waybill_at.gte.${since}`).order('created_at'),
         sb.from('tasks').select('*').order('created_at'),
         sb.from('order_notes').select('*').order('created_at'),
-        sb.from('orders').select('id, num, customer, phone, price, brand, channel, account, created_at, waybill_at, tracking, cancelled_at, ship:shipment->>state, items(name, qty, is_tshirt, price)').order('created_at'),
+        sb.from('orders').select('id, num, customer, phone, price, brand, channel, account, created_at, waybill_at, tracking, cancelled_at, ship:shipment->>state, ship_at:shipment->>since, items(name, qty, is_tshirt, price)').order('created_at'),
         sb.from('designs').select('id, brand, name, kind, category, active, product_type_id').order('name'),
         sb.from('stock_levels').select('*'),
         this.loadReturns(),
@@ -451,6 +470,12 @@ function realApi() {
       return { list: ok(lv), moves: ok(mv) };
     },
     async addMaterialMoves(rows) { ok(await sb.from('material_moves').insert(rows)); },
+    // the owner's finance page (admin-only tables), loaded when the page is opened
+    async loadFinance() {
+      const [ex, co, se] = await Promise.all([sb.from('expenses').select('*').order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
+        sb.from('finance_costs').select('*'), sb.from('finance_settings').select('*')]);
+      return { expenses: ok(ex), costs: ok(co), settings: ok(se) };
+    },
     async removeMaterialMove(id) { ok(await sb.from('material_moves').delete().eq('id', id)); },
     async loadStock() { return ok(await sb.from('stock_levels').select('*')); },
     async stockMoves() { return ok(await sb.from('stock_moves').select('*').in('kind', ['load', 'scrap', 'count']).order('created_at', { ascending: false }).limit(15)); },
@@ -871,7 +896,7 @@ function bodyHtml(o) {
 // so the body is pinned in place and its scroll position restored on close.
 let lockY = null;
 function lockPage() {
-  const on = !!(UI.open || UI.fopen || UI.task || UI.workPerson || UI.leavePerson || UI.leaveEdit || UI.stockEdit || UI.retEdit || UI.matEdit || UI.reqEdit || F);
+  const on = !!(UI.open || UI.fopen || UI.task || UI.workPerson || UI.leavePerson || UI.leaveEdit || UI.stockEdit || UI.retEdit || UI.matEdit || UI.reqEdit || UI.finEdit || UI.finCosts || F);
   const st = document.body.style;
   if (on && lockY === null) {
     lockY = window.scrollY;
@@ -916,6 +941,15 @@ function renderPop() {
     lockPage();
     return;
   }
+  if ((UI.finEdit || UI.finCosts) && UI.tab === 'finance' && UI.fin && !UI.fin.err) {
+    const prev = box.querySelector('.pop-in');
+    const keepY = prev && prev.dataset.kind === 'fin' ? prev.scrollTop : 0;
+    box.innerHTML = finPopHtml();
+    box.querySelector('.pop-in').scrollTop = keepY;
+    lockPage();
+    return;
+  }
+  UI.finEdit = null; UI.finCosts = null;
   if (UI.matEdit && UI.tab === 'materials' && UI.mat && UI.mat.list) {
     const prev = box.querySelector('.pop-in');
     const keepY = prev && prev.dataset.kind === 'mat' ? prev.scrollTop : 0;
@@ -1607,6 +1641,143 @@ function statsMoreHtml(list) {
     </table></div></section>`;
 }
 
+/* ---------- finance (owner only) ---------- */
+// Cash view: income = orders the customers took in the month (by the courier's date); expenses = what the owner typed in.
+// The cost per product is only for the margin table, it is not subtracted a second time.
+const FIN_CATS = ['Материали', 'Реклама', 'Заплати', 'Куриер', 'Наем и сметки', 'Оборудване', 'Софтуер и такси', 'Данъци', 'Друго'];
+const FIN_MONTHS = ['Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни', 'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'];
+const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const numIn = v => { const n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+const eur = v => money(v) || '0,00 €';
+async function loadFinance() {
+  try {
+    const r = await api.loadFinance();
+    UI.fin = { expenses: r.expenses, costs: Object.fromEntries(r.costs.map(c => [c.product_type_id, Number(c.cost)])), settings: Object.fromEntries(r.settings.map(x => [x.key, x.value])) };
+  } catch (x) { UI.fin = { err: 'Не успях да заредя. Провери интернета.' }; }
+  if (UI.tab === 'finance') render();
+}
+const finDate = h => h.ship_at || (h.shipment && h.shipment.since) || h.waybill_at || h.created_at;
+const sumPrice = l => l.reduce((a, h) => a + (Number(h.price) || 0), 0);
+function finMonth(key) {
+  const [y, m] = key.split('-').map(Number), a = new Date(y, m - 1, 1), b = new Date(y, m, 1);
+  const inM = d => { const t = new Date(d); return t >= a && t < b; };
+  const live = D.history.filter(h => !h.cancelled_at);
+  const taken = live.filter(h => shipGroup(h) === 'taken' && inM(finDate(h)));
+  const back = live.filter(h => shipGroup(h) === 'back' && inM(finDate(h)));
+  const F = UI.fin, retCost = numIn(F.settings.return_cost) || 0;
+  const rows = F.expenses.filter(x => x.monthly ? x.spent_on.slice(0, 7) <= key && (!x.ended_on || x.ended_on.slice(0, 7) >= key) : x.spent_on.slice(0, 7) === key);
+  const spent = rows.reduce((t, x) => t + Number(x.amount), 0) + back.length * retCost;
+  const income = sumPrice(taken);
+  return { key, taken, back, rows, retCost, income, spent, profit: income - spent };
+}
+function viewFinance() {
+  const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button>`;
+  const F = UI.fin;
+  if (!F) return `${head}<div class="top"><h1>Финанси</h1></div><p class="empty">Зареждам…</p>`;
+  if (F.err) return `${head}<div class="top"><h1>Финанси</h1></div><p class="empty">${e(F.err)}</p><button class="btn wide" data-act="tab" data-v="finance">Опитай пак</button>`;
+  const key = UI.finMonth || ym(new Date()), [y, m] = key.split('-').map(Number), M = finMonth(key);
+  const live = D.history.filter(h => !h.cancelled_at);
+  const road = live.filter(h => shipGroup(h) === 'road'), wait = live.filter(h => shipGroup(h) === 'wait');
+  const tile = (label, value, sub, cls) => `<div class="tile ${cls || ''}"><span>${e(label)}</span><b>${e(value)}</b>${sub ? `<small>${e(sub)}</small>` : ''}</div>`;
+  const row = (cls, label, n, sum) => `<div class="st-row ${cls}"><span class="st-l">${e(label)}</span><span class="st-n">${n}</span><b class="st-s">${e(eur(sum))}</b></div>`;
+  const byBrand = ['Slash', 'Meivi'].map(b => ({ b, l: M.taken.filter(h => h.brand === b) })).filter(x => x.l.length);
+  const sent = M.taken.length + M.back.length;
+  // expenses of the month by category; the returned parcels are counted by themselves when a cost per return is set
+  const cats = FIN_CATS.concat([...new Set(M.rows.map(x => x.category))].filter(c => !FIN_CATS.includes(c)))
+    .map(c => ({ c, l: M.rows.filter(x => x.category === c) })).filter(x => x.l.length);
+  const exRow = x => `<button class="fin-ex" data-act="fin-edit" data-id="${x.id}"><span>${e(day(x.spent_on))}${x.monthly ? ' · всеки месец' : ''}${x.brand ? ' · ' + e(x.brand) : ''}${x.note ? ' · ' + e(x.note) : ''}</span><b>${e(eur(x.amount))}</b></button>`;
+  const catHtml = cats.map(g => `<button class="st-row tap" data-act="fin-cat" data-v="${e(g.c)}" aria-expanded="${UI.finCat === g.c}"><span class="st-l">${e(g.c)}</span><span class="st-n">${g.l.length}</span><b class="st-s">${e(eur(g.l.reduce((t, x) => t + Number(x.amount), 0)))}</b></button>${UI.finCat === g.c ? g.l.map(exRow).join('') : ''}`).join('');
+  // margin per product: what was taken this month, with the cost typed by the owner
+  const pm = new Map();
+  M.taken.forEach(h => (h.items || []).forEach(it => { const r = pm.get(it.name) || { n: 0, rev: 0 }; r.n += it.qty || 1; r.rev += (Number(it.price) || 0) * (it.qty || 1); pm.set(it.name, r); }));
+  const prodRows = [...pm.entries()].sort((a, b) => b[1].rev - a[1].rev).map(([name, r]) => {
+    const t = D.types.find(x => x.name === name), c = t && F.costs[t.id] != null ? F.costs[t.id] : null, mar = c == null ? null : r.rev - c * r.n;
+    return `<tr><td>${e(name)}</td><td class="v">${r.n}</td><td class="v">${e(eur(r.rev))}</td><td class="${mar == null ? 'z' : 'v'}">${mar == null ? '·' : e(eur(mar)) + (r.rev > 0 ? ` <small>${Math.round(mar / r.rev * 100)}%</small>` : '')}</td></tr>`; }).join('');
+  const months = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); months.push(finMonth(ym(d))); }
+  const nowKey = ym(new Date());
+  return `${head}
+    <div class="top"><h1>Финанси</h1><button class="fbtn" data-act="fin-new">+ Разход</button></div>
+    <div class="fin-nav"><button class="fbtn" data-act="fin-month" data-v="-1" aria-label="Предишен месец">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="fin-month" data-v="1" aria-label="Следващ месец" ${key >= nowKey ? 'disabled' : ''}>›</button></div>
+    <div class="tiles three">
+      ${tile('Приходи', eur(M.income), `${M.taken.length} взети`)}
+      ${tile('Разходи', eur(M.spent), '')}
+      ${tile('Печалба', eur(M.profit), M.income > 0 ? `${Math.round(M.profit / M.income * 100)}% от приходите` : '', M.profit < 0 ? 'neg' : 'pos')}
+    </div>
+    <section class="block st"><h2><span>Приходи</span></h2>
+      ${row('taken', 'Взети', M.taken.length, M.income)}
+      ${byBrand.length > 1 ? byBrand.map(x => row('sub', x.b, x.l.length, sumPrice(x.l))).join('') : ''}
+      ${row('gone', `Върнати${sent ? ` · ${Math.round(M.back.length / sent * 100)}%` : ''}`, M.back.length, sumPrice(M.back))}
+    </section>
+    <section class="block st"><h2><span>Разходи</span></h2>
+      ${catHtml}
+      ${M.retCost && M.back.length ? row('gone', 'Върнати пратки', M.back.length, M.back.length * M.retCost) : ''}
+      ${cats.length || (M.retCost && M.back.length) ? '' : '<p class="empty" style="padding:10px 0">Няма разходи за месеца.</p>'}
+    </section>
+    <section class="block st"><h2><span>Очакват се</span></h2>
+      ${row('road', 'Изпратени, невзети', road.length, sumPrice(road))}
+      ${row('wait', 'Неизпратени', wait.length, sumPrice(wait))}
+    </section>
+    <section class="block"><h2><span>Марж по продукти</span><button class="link" data-act="fin-costs">Себестойност</button></h2>
+      ${prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>Бр.</th><th>Приход</th><th>Марж</th></tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
+    </section>
+    <section class="block"><h2><span>По месеци</span></h2><div class="tbl-wrap"><table class="fin-t">
+      <thead><tr><th>Месец</th><th>Приходи</th><th>Разходи</th><th>Печалба</th></tr></thead>
+      <tbody>${months.map(r => { const [yy, mm] = r.key.split('-').map(Number); return `<tr><td>${MONTHS[mm - 1]} ${String(yy).slice(2)}</td><td class="${r.income ? 'v' : 'z'}">${r.income ? e(eur(r.income)) : '·'}</td><td class="${r.spent ? 'v' : 'z'}">${r.spent ? e(eur(r.spent)) : '·'}</td><td class="${r.income || r.spent ? 'v' : 'z'} ${r.profit < 0 ? 'neg' : ''}">${r.income || r.spent ? e(eur(r.profit)) : '·'}</td></tr>`; }).join('')}</tbody>
+    </table></div></section>`;
+}
+function finPopHtml() {
+  let title, body, btn, act;
+  if (UI.finCosts) {
+    const C = UI.finCosts; title = 'Себестойност'; btn = 'Запази'; act = 'fin-costs-save';
+    body = D.types.map(t => `<div class="mat-in"><label for="fc-${t.id}">${e(t.name)}</label><input class="field" id="fc-${t.id}" data-cost="${t.id}" inputmode="decimal" value="${e(C.vals[t.id] != null ? C.vals[t.id] : '')}" autocomplete="off"></div>`).join('')
+      + `<div class="mat-in"><label for="fc-ret">Върната пратка</label><input class="field" id="fc-ret" data-cost="return" inputmode="decimal" value="${e(C.vals.return != null ? C.vals.return : '')}" autocomplete="off"></div><p class="err" role="alert">${e(C.err || '')}</p>`;
+  } else {
+    const E = UI.finEdit; title = E.id ? 'Разход' : 'Нов разход'; btn = 'Запази'; act = 'fin-save';
+    const chip = (a, v, l, on) => `<button class="chip" data-act="${a}" data-v="${e(v)}" aria-pressed="${on}">${e(l)}</button>`;
+    body = `<label class="lbl" for="fin-amount">Сума (€)</label><input class="field" id="fin-amount" inputmode="decimal" value="${e(E.amount)}" autocomplete="off">
+      <span class="lbl">Категория</span><div class="chips">${FIN_CATS.map(c => chip('fin-pick-cat', c, c, E.category === c)).join('')}</div>
+      <label class="lbl" for="fin-date">Дата</label><input class="field" id="fin-date" type="date" value="${e(E.date)}">
+      <label class="lbl" for="fin-note">Бележка</label><input class="field" id="fin-note" value="${e(E.note)}" autocomplete="off">
+      <span class="lbl">Марка</span><div class="chips">${chip('fin-pick-brand', '', 'Общо', !E.brand)}${chip('fin-pick-brand', 'Slash', 'Slash', E.brand === 'Slash')}${chip('fin-pick-brand', 'Meivi', 'Meivi', E.brand === 'Meivi')}</div>
+      <label class="check"><input type="checkbox" id="fin-monthly" ${E.monthly ? 'checked' : ''}>Всеки месец</label>
+      ${E.id && E.monthly ? `<div class="actions"><button class="btn ghost" data-act="fin-stop">${E.ended ? 'Пусни отново' : 'Спри след този месец'}</button></div>` : ''}
+      ${E.id ? `<div class="actions"><button class="btn danger" data-act="fin-del">${UI.armed === 'fin:' + E.id ? 'Натисни пак, за да изтриеш' : 'Изтрий разхода'}</button></div>` : ''}
+      <p class="err" role="alert">${e(E.err || '')}</p>`;
+  }
+  const busy = (UI.finCosts || UI.finEdit).busy;
+  return `<div class="pop" data-act="close-pop"><div class="pop-in" data-kind="fin" role="dialog" aria-modal="true" aria-label="${e(title)}">
+    <div class="pop-head"><b class="who">${e(title)}</b><button class="pop-x" data-act="close-pop" data-x="1">Затвори</button></div>
+    <div class="card-body">${body}<button class="btn wide" data-act="${act}" ${busy ? 'disabled' : ''}>${btn}</button></div>
+  </div></div>`;
+}
+async function saveExpense() {
+  const E = UI.finEdit, amount = numIn(E.amount);
+  if (!(amount > 0)) { E.err = 'Напиши сумата.'; return renderPop(); }
+  if (!E.category) { E.err = 'Избери категория.'; return renderPop(); }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(E.date)) { E.err = 'Избери дата.'; return renderPop(); }
+  const row = { amount: Math.round(amount * 100) / 100, category: E.category, spent_on: E.date, note: E.note.trim(), brand: E.brand, monthly: !!E.monthly, ended_on: E.monthly ? (E.ended || null) : null };
+  E.busy = true; E.err = ''; renderPop();
+  try { if (E.id) await api.update('expenses', E.id, row); else await api.insert('expenses', row); }
+  catch (x) { E.busy = false; E.err = 'Не се записа. Провери интернета.'; return renderPop(); }
+  UI.finEdit = null; UI.finCat = row.category; renderPop(); toast('Записано'); return loadFinance();
+}
+async function saveCosts() {
+  const C = UI.finCosts, F = UI.fin, jobs = [];
+  for (const [k, raw] of Object.entries(C.vals)) {
+    const t = String(raw == null ? '' : raw).trim(), n = t === '' ? null : numIn(t);
+    if (n != null && !(n >= 0)) { C.err = 'Пиши само числа.'; return renderPop(); }
+    const v = n == null ? null : Math.round(n * 100) / 100;
+    if (k === 'return') { if ((numIn(F.settings.return_cost) || 0) !== (v || 0)) jobs.push(() => api.upsert('finance_settings', { key: 'return_cost', value: v == null ? '' : String(v) })); }
+    else if (v == null) { if (F.costs[k] != null) jobs.push(() => api.removeBy('finance_costs', 'product_type_id', k)); }
+    else if (F.costs[k] !== v) jobs.push(() => api.upsert('finance_costs', { product_type_id: k, cost: v }));
+  }
+  C.busy = true; C.err = ''; renderPop();
+  try { for (const j of jobs) await j(); }
+  catch (x) { C.busy = false; C.err = 'Не се записа. Провери интернета.'; return renderPop(); }
+  UI.finCosts = null; renderPop(); toast(jobs.length ? 'Записано' : 'Няма промени'); return loadFinance();
+}
+
 /* ---------- work per person (owner only) ---------- */
 const WORK_PERIODS = [['today', 'Днес'], ['7', '7 дни'], ['month', 'Този месец'], ['prev', 'Миналия месец'], ['90', '90 дни'], ['all', 'Всичко']];
 async function loadWork() {
@@ -1886,7 +2057,7 @@ function viewProfile() {
     return `<div class="top"><h1>Профил</h1><span>${e(nameOf(me.id))}</span></div>
       <section class="group"><h2>Екип</h2>${rows}</section>
       <div class="actions" style="margin-top:6px"><button class="btn dark" data-act="tab" data-v="stats" style="flex:1">Статистика</button><button class="btn dark" data-act="tab" data-v="work" style="flex:1">Работа по хора</button></div>
-      <button class="btn dark wide" data-act="tab" data-v="leave" style="margin-top:8px">Отпуски</button>
+      <div class="actions" style="margin-top:8px"><button class="btn dark" data-act="tab" data-v="finance" style="flex:1">Финанси</button><button class="btn dark" data-act="tab" data-v="leave" style="flex:1">Отпуски</button></div>
       ${settingsBtn}`;
   }
   const uid = admin ? UI.person : me.id;
@@ -1960,8 +2131,8 @@ async function saveTask() {
 function render() {
   const app = $('#app');
   if (!me) { app.innerHTML = viewAuth(); UI.open = null; $('#pop').innerHTML = ''; lockPage(); return; }
-  if (['stats', 'work', 'leave'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
-  const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, work: viewWork, leave: viewLeave }[UI.tab]();
+  if (['stats', 'work', 'leave', 'finance'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
+  const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, finance: viewFinance, work: viewWork, leave: viewLeave }[UI.tab]();
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
   const mine = myOpenCount(), asked = isAdmin() ? openRequests().filter(r => !r.ordered_at).length : 0;
   const carX = ($('#pcar') || {}).scrollLeft || 0;
@@ -2099,7 +2270,7 @@ let lastSync = 0, pendingRedraw = false;
 const RECENT_MS = 30 * 864e5;
 const keepInList = o => !o.waybill_at || Date.now() - new Date(o.waybill_at).getTime() < RECENT_MS;
 const lightOf = o => ({ id: o.id, num: o.num, customer: o.customer, phone: o.phone, price: o.price, brand: o.brand, channel: o.channel,
-  account: o.account, created_at: o.created_at, waybill_at: o.waybill_at, tracking: o.tracking, cancelled_at: o.cancelled_at, ship: o.shipment && o.shipment.state || null, items: (o.items || []).map(it => ({ name: it.name, qty: it.qty, is_tshirt: it.is_tshirt, price: it.price })) });
+  account: o.account, created_at: o.created_at, waybill_at: o.waybill_at, tracking: o.tracking, cancelled_at: o.cancelled_at, ship: o.shipment && o.shipment.state || null, ship_at: o.shipment && o.shipment.since || null, items: (o.items || []).map(it => ({ name: it.name, qty: it.qty, is_tshirt: it.is_tshirt, price: it.price })) });
 function upsert(list, row, key = 'id') { const i = list.findIndex(x => x[key] === row[key]); if (i >= 0) list[i] = row; else list.push(row); }
 function mergeOrder(o) {
   if (keepInList(o)) upsert(D.orders, o); else D.orders = D.orders.filter(x => x.id !== o.id);
@@ -2272,7 +2443,7 @@ document.addEventListener('click', async ev => {
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
   if (a !== 'ask-x' && a !== 'delete' && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
-  if (a !== 'delete' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del') UI.armed = null;
+  if (a !== 'delete' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del') UI.armed = null;
   const undo = !!b.dataset.undo;
   if (undo) { clearTimeout(toastTimer); $('#toast').innerHTML = ''; }
   switch (a) {
@@ -2292,7 +2463,7 @@ document.addEventListener('click', async ev => {
       if (UI.armed !== 'req:' + id) { UI.armed = 'req:' + id; return render(); }
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
       return act(() => api.remove('material_requests', id));
-    case 'tab': UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock' || v === 'missing') setTimeout(loadStockMoves, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
+    case 'tab': UI.finEdit = null; UI.finCosts = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock' || v === 'missing') setTimeout(loadStockMoves, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
     case 'filter': UI.filter = v; return render();
     case 'brand': UI.brand = v; return render();
@@ -2304,7 +2475,7 @@ document.addEventListener('click', async ev => {
     case 'store': UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; UI.store = v; UI.tab = v; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock') setTimeout(loadStockMoves, 0); return render();
     case 'sum-mode': UI.sumMode = v; return render();
     case 'open': UI.task = null; UI.editPhone = null; UI.itemEdit = null; UI.open = id; return renderPop();
-    case 'close-pop': if (!b.dataset.x && ev.target !== b) return; if (UI.reqEdit) { UI.reqEdit = null; return renderPop(); } if (UI.stockEdit) { UI.stockEdit = null; return renderPop(); } if (UI.retEdit) { UI.retEdit = null; return renderPop(); } if (UI.matEdit) { UI.matEdit = null; return renderPop(); } if (UI.leaveEdit) { UI.leaveEdit = null; return renderPop(); } UI.leavePerson = null; UI.itemEdit = null; UI.workPerson = null; if (UI.task) { UI.task = null; return renderPop(); } UI.open = null; UI.fopen = false; return renderPop();
+    case 'close-pop': if (!b.dataset.x && ev.target !== b) return; if (UI.finEdit || UI.finCosts) { UI.finEdit = null; UI.finCosts = null; return renderPop(); } if (UI.reqEdit) { UI.reqEdit = null; return renderPop(); } if (UI.stockEdit) { UI.stockEdit = null; return renderPop(); } if (UI.retEdit) { UI.retEdit = null; return renderPop(); } if (UI.matEdit) { UI.matEdit = null; return renderPop(); } if (UI.leaveEdit) { UI.leaveEdit = null; return renderPop(); } UI.leavePerson = null; UI.itemEdit = null; UI.workPerson = null; if (UI.task) { UI.task = null; return renderPop(); } UI.open = null; UI.fopen = false; return renderPop();
     case 'filters': UI.fopen = true; return renderPop();
     case 'prod-open': UI.prodOpen = !UI.prodOpen; return renderPop();
     case 'prod-sub': UI.prod = v; UI.sub = b.dataset.sub; UI.prodOpen = false; return render();
@@ -2394,6 +2565,22 @@ document.addEventListener('click', async ev => {
     case 'work-person': UI.workPerson = id; return renderPop();
     case 'theme': setTheme(v); return render();
     case 'stats-period': UI.statsPeriod = v; return render();
+    case 'fin-month': { const [yy, mm] = (UI.finMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k <= ym(new Date())) UI.finMonth = k; UI.finCat = null; return render(); }
+    case 'fin-cat': UI.finCat = UI.finCat === v ? null : v; return render();
+    case 'fin-new': { const k = UI.finMonth || ym(new Date()), today = new Date(), t = `${ym(today)}-${String(today.getDate()).padStart(2, '0')}`;
+      UI.finEdit = { id: null, amount: '', category: '', date: k === ym(today) ? t : `${k}-01`, note: '', brand: '', monthly: false, ended: null, err: '' }; return renderPop(); }
+    case 'fin-edit': { const x = UI.fin.expenses.find(r => r.id === id); if (!x) return;
+      UI.finEdit = { id, amount: priceInput(Number(x.amount)), category: x.category, date: x.spent_on, note: x.note || '', brand: x.brand || '', monthly: !!x.monthly, ended: x.ended_on || null, err: '' }; return renderPop(); }
+    case 'fin-pick-cat': UI.finEdit.category = v; return renderPop();
+    case 'fin-pick-brand': UI.finEdit.brand = v; return renderPop();
+    case 'fin-stop': { const E = UI.finEdit; if (E.ended) E.ended = null; else { const [yy, mm] = (UI.finMonth || ym(new Date())).split('-').map(Number), d = new Date(yy, mm, 0); E.ended = `${ym(d)}-${String(d.getDate()).padStart(2, '0')}`; } return renderPop(); }
+    case 'fin-save': return saveExpense();
+    case 'fin-del': { const E = UI.finEdit; if (UI.armed !== 'fin:' + E.id) { UI.armed = 'fin:' + E.id; return renderPop(); }
+      UI.armed = null; try { await api.remove('expenses', E.id); } catch (x) { E.err = 'Не се изтри. Провери интернета.'; return renderPop(); }
+      UI.finEdit = null; renderPop(); toast('Разходът е изтрит'); return loadFinance(); }
+    case 'fin-costs': { const vals = {}; D.types.forEach(t => { if (UI.fin.costs[t.id] != null) vals[t.id] = priceInput(UI.fin.costs[t.id]); }); if (UI.fin.settings.return_cost) vals.return = priceInput(UI.fin.settings.return_cost);
+      UI.finCosts = { vals, err: '' }; return renderPop(); }
+    case 'fin-costs-save': return saveCosts();
     case 'stats-more': UI.statsMore = !UI.statsMore; return render();
     case 'person': UI.person = id || null; UI.showDone = false; render(); return window.scrollTo(0, 0);
     case 'show-done': UI.showDone = !UI.showDone; return render();
@@ -2624,6 +2811,10 @@ document.addEventListener('input', ev => {
     if (ev.target.id === 'rq-name') { UI.reqEdit.name = ev.target.value; return; }
     if (ev.target.id === 'rq-note') { UI.reqEdit.note = ev.target.value; return; }
   }
+  if (UI.finCosts && ev.target.dataset.cost) { UI.finCosts.vals[ev.target.dataset.cost] = ev.target.value; return; }
+  if (UI.finEdit && /^fin-/.test(ev.target.id)) { const E = UI.finEdit, t = ev.target;
+    if (t.id === 'fin-amount') E.amount = t.value; else if (t.id === 'fin-date') E.date = t.value; else if (t.id === 'fin-note') E.note = t.value; else if (t.id === 'fin-monthly') { E.monthly = t.checked; renderPop(); }
+    return; }
   if (UI.matEdit) {
     if (ev.target.dataset.mat) { UI.matEdit.vals[ev.target.dataset.mat] = ev.target.value; return; }
     if (ev.target.id === 'mat-name') { UI.matEdit.name = ev.target.value; return; }
