@@ -151,5 +151,5 @@ Open phones reload themselves. They compare `version.txt` with their own version
    - Decided 1.12.2026 for Meivi: the order completes when the shop marks it completed (see "End of the flow"). Slash (Shopify) does not do this yet. Open decisions: the same for Slash when izprati.bg adds tracking? What to do with orders paid online (now shown as "Платена", price still counts)?
    - Manual orders stay only in the app; they are not created in Shopify.
 2. Deactivate a member (someone leaves the team) without deleting their history.
-3. Backups (the free plan has no point-in-time restore): e.g. a scheduled export.
+3. Backups: DONE on 4.12.2026 (see `supabase/schema.md` → "Backups"): a snapshot every night in the database (14 nights) and a full copy every night on the owner's Mac in `~/Workflow копия` (60 days). Still open: the owner will say when to put the Mac folder in iCloud Drive too. The copies hold customers' personal data: never in this repo.
 4. Optional: change name and password; team chat; push notifications (e.g. "Предай за снимане" to the marketing person's phone).

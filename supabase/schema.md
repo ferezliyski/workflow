@@ -70,6 +70,13 @@ To read a function's full definition: `select pg_get_functiondef('public.create_
 
 members, options, product_types, product_type_stages, orders, tasks, order_notes, stock_moves, returns, material_requests
 
+## Backups (4.12.2026)
+
+- **In the database:** pg_cron job `backup-nightly` (01:10 UTC = 03:10 in Sofia) runs `private.backup_run()`: one row per day in `private.backups` (day, taken_at, data jsonb), the last 14 nights. `private.backup_build()` makes the snapshot: `{ app, format, taken_at, tables: { <every table of schema public>: [rows] }, users: [{ id, email, created_at }] }`. No passwords; `private.settings` (the invite code) is left out on purpose.
+- **On the owner's Mac:** LaunchAgent `bg.workflow.backup` (`~/Library/LaunchAgents/`, every day 03:30 and at login; a run missed during sleep happens on wake) starts `~/Library/Application Support/WorkflowBackup/backup.sh`. It calls `public.backup_fetch(p_key)` and saves a fresh snapshot as `~/Workflow копия/YYYY-MM-DD.json` (folder 700, files 600), keeps 60 days, logs to `backup.log` next to the script. These files hold customers' names, phones and addresses: never copy them into this repo (it is public).
+- **The key:** 32 random bytes made on the Mac, stored only in its Keychain (service `workflow-backup`, account `workflow`). The database holds only its sha256 in `private.backup_key`. `backup_fetch` is security definer and callable by `anon` on purpose (the advisor warns about it): without the right key it waits a second and answers 401. To change the key: make a new one on the Mac, put it in the Keychain, update the hash.
+- **Restore:** done by hand by Claude on the owner's word, never from the app. One order: take its rows from `tables.orders`, `items`, `item_stages`, `order_notes` of a snapshot and insert them back (`jsonb_populate_recordset(null::public.orders, …)`). Everything: the same per table, parents first (product_types, stage_defs, options, members → orders → items → item_stages …). A snapshot in the database is read with `select data from private.backups where day = …`.
+
 ## Econt tracking (orders typed by hand, Slash)
 
 - Extensions `http` (schema extensions) and `pg_cron`. Job `econt-refresh`, every hour at :07: `select private.econt_refresh()`.
