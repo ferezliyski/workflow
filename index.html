@@ -257,6 +257,7 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .block h2 .link{font-size:13px;font-weight:600}
 .fin-t td,.fin-t th{font-size:12.5px;padding-left:3px;padding-right:3px}
 .fin-t td.v,.fin-t td.z{white-space:nowrap}
+.fin-t td small{display:block;font-weight:500;color:var(--soft);font-size:11.5px}
 .fin-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .fin-nav b{font-size:16px}
 .fin-nav .fbtn{min-width:46px;font-size:18px}
@@ -408,7 +409,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261204-0832';
+const VERSION = '20261204-0848';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1643,8 +1644,9 @@ function statsMoreHtml(list) {
 
 /* ---------- finance (owner only) ---------- */
 // Cash view: income = orders the customers took in the month (by the courier's date); expenses = what the owner typed in.
-// The cost per product is only for the margin table, it is not subtracted a second time.
-const FIN_CATS = ['Материали', 'Реклама', 'Заплати', 'Куриер', 'Наем и сметки', 'Оборудване', 'Софтуер и такси', 'Данъци', 'Друго'];
+// Materials are counted by themselves: the cost per piece (materials only) × the pieces taken. Buying materials is not typed as an expense.
+// Everything typed in is an indirect cost (salaries, rent, ads…); it is spread over the products by their income for the real margin.
+const FIN_CATS = ['Реклама', 'Заплати', 'Куриер', 'Наем и сметки', 'Оборудване', 'Софтуер и такси', 'Данъци', 'Друго'];
 const FIN_MONTHS = ['Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни', 'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'];
 const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const numIn = v => { const n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
@@ -1658,6 +1660,7 @@ async function loadFinance() {
 }
 const finDate = h => h.ship_at || (h.shipment && h.shipment.since) || h.waybill_at || h.created_at;
 const sumPrice = l => l.reduce((a, h) => a + (Number(h.price) || 0), 0);
+function finCostOf() { const F = UI.fin, by = new Map(D.types.map(t => [t.name, F.costs[t.id]])); return name => { const c = by.get(name); return c == null ? null : c; }; }
 function finMonth(key) {
   const [y, m] = key.split('-').map(Number), a = new Date(y, m - 1, 1), b = new Date(y, m, 1);
   const inM = d => { const t = new Date(d); return t >= a && t < b; };
@@ -1666,9 +1669,12 @@ function finMonth(key) {
   const back = live.filter(h => shipGroup(h) === 'back' && inM(finDate(h)));
   const F = UI.fin, retCost = numIn(F.settings.return_cost) || 0;
   const rows = F.expenses.filter(x => x.monthly ? x.spent_on.slice(0, 7) <= key && (!x.ended_on || x.ended_on.slice(0, 7) >= key) : x.spent_on.slice(0, 7) === key);
-  const spent = rows.reduce((t, x) => t + Number(x.amount), 0) + back.length * retCost;
-  const income = sumPrice(taken);
-  return { key, taken, back, rows, retCost, income, spent, profit: income - spent };
+  const indirect = rows.reduce((t, x) => t + Number(x.amount), 0) + back.length * retCost;
+  const income = sumPrice(taken), costOf = finCostOf();
+  let mat = 0, matN = 0;
+  taken.forEach(h => (h.items || []).forEach(it => { const c = costOf(it.name); if (c != null) { mat += c * (it.qty || 1); matN += it.qty || 1; } }));
+  const spent = mat + indirect;
+  return { key, taken, back, rows, retCost, income, mat, matN, indirect, spent, profit: income - spent };
 }
 function viewFinance() {
   const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button>`;
@@ -1688,11 +1694,12 @@ function viewFinance() {
   const exRow = x => `<button class="fin-ex" data-act="fin-edit" data-id="${x.id}"><span>${e(day(x.spent_on))}${x.monthly ? ' · всеки месец' : ''}${x.brand ? ' · ' + e(x.brand) : ''}${x.note ? ' · ' + e(x.note) : ''}</span><b>${e(eur(x.amount))}</b></button>`;
   const catHtml = cats.map(g => `<button class="st-row tap" data-act="fin-cat" data-v="${e(g.c)}" aria-expanded="${UI.finCat === g.c}"><span class="st-l">${e(g.c)}</span><span class="st-n">${g.l.length}</span><b class="st-s">${e(eur(g.l.reduce((t, x) => t + Number(x.amount), 0)))}</b></button>${UI.finCat === g.c ? g.l.map(exRow).join('') : ''}`).join('');
   // margin per product: what was taken this month, with the cost typed by the owner
-  const pm = new Map();
+  const pm = new Map(), costOf = finCostOf();
   M.taken.forEach(h => (h.items || []).forEach(it => { const r = pm.get(it.name) || { n: 0, rev: 0 }; r.n += it.qty || 1; r.rev += (Number(it.price) || 0) * (it.qty || 1); pm.set(it.name, r); }));
   const prodRows = [...pm.entries()].sort((a, b) => b[1].rev - a[1].rev).map(([name, r]) => {
-    const t = D.types.find(x => x.name === name), c = t && F.costs[t.id] != null ? F.costs[t.id] : null, mar = c == null ? null : r.rev - c * r.n;
-    return `<tr><td>${e(name)}</td><td class="v">${r.n}</td><td class="v">${e(eur(r.rev))}</td><td class="${mar == null ? 'z' : 'v'}">${mar == null ? '·' : e(eur(mar)) + (r.rev > 0 ? ` <small>${Math.round(mar / r.rev * 100)}%</small>` : '')}</td></tr>`; }).join('');
+    const c = costOf(name), mar = c == null ? null : r.rev - c * r.n, real = mar == null ? null : mar - (M.income > 0 ? M.indirect * r.rev / M.income : 0);
+    const cell = v => `<td class="${v == null ? 'z' : 'v'} ${v < 0 ? 'neg' : ''}">${v == null ? '·' : e(eur(v)) + (r.rev > 0 ? `<small>${Math.round(v / r.rev * 100)}%</small>` : '')}</td>`;
+    return `<tr><td>${e(name)}<small>${r.n} бр. · ${e(eur(r.rev))}</small></td>${cell(mar)}${cell(real)}</tr>`; }).join('');
   const months = [];
   for (let i = 5; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); months.push(finMonth(ym(d))); }
   const nowKey = ym(new Date());
@@ -1701,7 +1708,7 @@ function viewFinance() {
     <div class="fin-nav"><button class="fbtn" data-act="fin-month" data-v="-1" aria-label="Предишен месец">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="fin-month" data-v="1" aria-label="Следващ месец" ${key >= nowKey ? 'disabled' : ''}>›</button></div>
     <div class="tiles three">
       ${tile('Приходи', eur(M.income), `${M.taken.length} взети`)}
-      ${tile('Разходи', eur(M.spent), '')}
+      ${tile('Разходи', eur(M.spent), M.mat ? `${eur(M.mat)} материали` : '')}
       ${tile('Печалба', eur(M.profit), M.income > 0 ? `${Math.round(M.profit / M.income * 100)}% от приходите` : '', M.profit < 0 ? 'neg' : 'pos')}
     </div>
     <section class="block st"><h2><span>Приходи</span></h2>
@@ -1710,16 +1717,17 @@ function viewFinance() {
       ${row('gone', `Върнати${sent ? ` · ${Math.round(M.back.length / sent * 100)}%` : ''}`, M.back.length, sumPrice(M.back))}
     </section>
     <section class="block st"><h2><span>Разходи</span></h2>
+      ${M.mat ? row('', 'Материали', M.matN, M.mat) : ''}
       ${catHtml}
       ${M.retCost && M.back.length ? row('gone', 'Върнати пратки', M.back.length, M.back.length * M.retCost) : ''}
-      ${cats.length || (M.retCost && M.back.length) ? '' : '<p class="empty" style="padding:10px 0">Няма разходи за месеца.</p>'}
+      ${cats.length || M.mat || (M.retCost && M.back.length) ? '' : '<p class="empty" style="padding:10px 0">Няма разходи за месеца.</p>'}
     </section>
     <section class="block st"><h2><span>Очакват се</span></h2>
       ${row('road', 'Изпратени, невзети', road.length, sumPrice(road))}
       ${row('wait', 'Неизпратени', wait.length, sumPrice(wait))}
     </section>
-    <section class="block"><h2><span>Марж по продукти</span><button class="link" data-act="fin-costs">Себестойност</button></h2>
-      ${prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>Бр.</th><th>Приход</th><th>Марж</th></tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
+    <section class="block"><h2><span>Марж по продукти</span><button class="link" data-act="fin-costs">Материали</button></h2>
+      ${prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th><th>Реален</th></tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
     </section>
     <section class="block"><h2><span>По месеци</span></h2><div class="tbl-wrap"><table class="fin-t">
       <thead><tr><th>Месец</th><th>Приходи</th><th>Разходи</th><th>Печалба</th></tr></thead>
@@ -1729,7 +1737,7 @@ function viewFinance() {
 function finPopHtml() {
   let title, body, btn, act;
   if (UI.finCosts) {
-    const C = UI.finCosts; title = 'Себестойност'; btn = 'Запази'; act = 'fin-costs-save';
+    const C = UI.finCosts; title = 'Материали за 1 брой'; btn = 'Запази'; act = 'fin-costs-save';
     body = D.types.map(t => `<div class="mat-in"><label for="fc-${t.id}">${e(t.name)}</label><input class="field" id="fc-${t.id}" data-cost="${t.id}" inputmode="decimal" value="${e(C.vals[t.id] != null ? C.vals[t.id] : '')}" autocomplete="off"></div>`).join('')
       + `<div class="mat-in"><label for="fc-ret">Върната пратка</label><input class="field" id="fc-ret" data-cost="return" inputmode="decimal" value="${e(C.vals.return != null ? C.vals.return : '')}" autocomplete="off"></div><p class="err" role="alert">${e(C.err || '')}</p>`;
   } else {

@@ -33,7 +33,7 @@ with sync_playwright() as p:
         print('  rows:', [t.replace('\n', ' | ') for t in page.locator('.st-row').all_inner_texts()])
         # new expense
         page.click('[data-act=fin-new]'); page.wait_for_timeout(200); page.click('[data-act=fin-save]'); page.wait_for_timeout(100); print('  empty:', page.locator('#pop .err').inner_text())
-        page.fill('#fin-amount', '12,50'); page.click('#pop .chip:has-text("Материали")'); page.fill('#fin-note', 'Пликове'); page.wait_for_timeout(100)
+        page.fill('#fin-amount', '12,50'); page.click('#pop .chip:has-text("Друго")'); page.fill('#fin-note', 'Пликове'); page.wait_for_timeout(100)
         page.screenshot(path=SHOTS + f'finance-new-{width}.png')
         page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
         print('  after +12,50 (82,50):', tiles()[1:], '| open rows:', page.locator('.fin-ex').all_inner_texts())
@@ -41,12 +41,12 @@ with sync_playwright() as p:
         y0 = page.evaluate('window.scrollY')
         page.click('[data-act=fin-costs]'); page.wait_for_timeout(200); page.fill('#fc-t0', '20'); page.fill('#fc-ret', '5'); page.screenshot(path=SHOTS + f'finance-costs-{width}.png')
         page.click('[data-act=fin-costs-save]'); page.wait_for_timeout(400)
-        print('  after return cost 5 (77,50):', tiles()[1:], '| margin:', page.locator('section:has-text("Марж по продукти") tbody tr').all_inner_texts())
+        print('  after materials 20/pc + return 5 (130 - 40 - 52,50 = 37,50):', tiles()[1:], '| margin:', page.locator('section:has-text("Марж по продукти") tbody tr').all_inner_texts())
         print('  months:', page.locator('section:has-text("По месеци") tbody tr').all_inner_texts())
         page.screenshot(path=SHOTS + f'finance-{width}.png', full_page=True)
         # edit + delete, month switch
         page.locator('.fin-ex').first.click(); page.wait_for_timeout(200); page.click('[data-act=fin-del]'); page.wait_for_timeout(100); page.click('[data-act=fin-del]'); page.wait_for_timeout(400)
-        print('  after delete (65,00):', tiles()[1])
+        print('  after delete:', tiles()[1])
         page.click('[data-act=fin-month][data-v="-1"]'); page.wait_for_timeout(200); print('  October:', page.locator('.fin-nav b').inner_text(), tiles())
         print('  overflow:', page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
         print('errors:', errs); b.close()

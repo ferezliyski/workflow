@@ -75,7 +75,7 @@ members, options, product_types, product_type_stages, orders, tasks, order_notes
 Owner only. All three tables have RLS with one policy: `private.is_admin()` for everything; nothing for anon. Not in realtime.
 
 - `expenses`: `spent_on` date, `amount` (> 0), `category` text, `note`, `brand` ('' = общо, 'Slash', 'Meivi'), `monthly` bool (counts in every month from `spent_on` until `ended_on`), `ended_on` date, `created_by`, `created_at`.
-- `finance_costs`: `product_type_id` (PK) → `cost` per piece. Used only for the margin table.
+- `finance_costs`: `product_type_id` (PK) → `cost` of materials per piece (no labour, rent…). Counted as the month's material expense and in the margin table.
 - `finance_settings`: `key` → `value`. Key `return_cost` = what one returned parcel costs.
 
 Income is not stored: the app counts it from `orders` (state delivered, `shipment.since`).
