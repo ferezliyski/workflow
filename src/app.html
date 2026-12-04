@@ -1684,12 +1684,12 @@ function viewFinance() {
   const exRow = x => `<button class="fin-ex" data-act="fin-edit" data-id="${x.id}"><span>${e(day(x.spent_on))}${x.monthly ? ' · всеки месец' : ''}${x.brand ? ' · ' + e(x.brand) : ''}${x.note ? ' · ' + e(x.note) : ''}</span><b>${e(eur(x.amount))}</b></button>`;
   const catHtml = cats.map(g => `<button class="st-row tap" data-act="fin-cat" data-v="${e(g.c)}" aria-expanded="${UI.finCat === g.c}"><span class="st-l">${e(g.c)}</span><span class="st-n">${g.l.length}</span><b class="st-s">${e(eur(g.l.reduce((t, x) => t + Number(x.amount), 0)))}</b></button>${UI.finCat === g.c ? g.l.map(exRow).join('') : ''}`).join('');
   // margin per product: what was taken this month, with the cost typed by the owner
-  const pm = new Map(), costOf = finCostOf();
+  const pm = new Map(), costOf = finCostOf(), whole = key < ym(new Date());   // the real margin only for a finished month: mid-month the whole month's costs meet a few days of income
   M.taken.forEach(h => (h.items || []).forEach(it => { const r = pm.get(it.name) || { n: 0, rev: 0 }; r.n += it.qty || 1; r.rev += (Number(it.price) || 0) * (it.qty || 1); pm.set(it.name, r); }));
   const prodRows = [...pm.entries()].sort((a, b) => b[1].rev - a[1].rev).map(([name, r]) => {
     const c = costOf(name), mar = c == null ? null : r.rev - c * r.n, real = mar == null ? null : mar - (M.income > 0 ? M.indirect * r.rev / M.income : 0);
     const cell = v => `<td class="${v == null ? 'z' : 'v'} ${v < 0 ? 'neg' : ''}">${v == null ? '·' : e(eur(v)) + (r.rev > 0 ? `<small>${Math.round(v / r.rev * 100)}%</small>` : '')}</td>`;
-    return `<tr><td>${e(name)}<small>${r.n} бр. · ${e(eur(r.rev))}</small></td>${cell(mar)}${cell(real)}</tr>`; }).join('');
+    return `<tr><td>${e(name)}<small>${r.n} бр. · ${e(eur(r.rev))}</small></td>${cell(mar)}${whole ? cell(real) : ''}</tr>`; }).join('');
   const months = [];
   for (let i = 5; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); months.push(finMonth(ym(d))); }
   const nowKey = ym(new Date());
@@ -1717,7 +1717,7 @@ function viewFinance() {
       ${row('wait', 'Неизпратени', wait.length, sumPrice(wait))}
     </section>
     <section class="block"><h2><span>Марж по продукти</span><button class="link" data-act="fin-costs">Материали</button></h2>
-      ${prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th><th>Реален</th></tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
+      ${prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th>${whole ? '<th>Реален</th>' : ''}</tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
     </section>
     <section class="block"><h2><span>По месеци</span></h2><div class="tbl-wrap"><table class="fin-t">
       <thead><tr><th>Месец</th><th>Приходи</th><th>Разходи</th><th>Печалба</th></tr></thead>

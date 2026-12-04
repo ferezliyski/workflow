@@ -42,12 +42,14 @@ with sync_playwright() as p:
         page.click('[data-act=fin-costs]'); page.wait_for_timeout(200); page.fill('#fc-t0', '20'); page.fill('#fc-ret', '5'); page.screenshot(path=SHOTS + f'finance-costs-{width}.png')
         page.click('[data-act=fin-costs-save]'); page.wait_for_timeout(400)
         print('  after materials 20/pc + return 5 (130 - 40 - 52,50 = 37,50):', tiles()[1:], '| margin:', page.locator('section:has-text("Марж по продукти") tbody tr').all_inner_texts())
+        print('  margin heads running month:', page.locator('.fin-t').first.locator('th').all_inner_texts())
         print('  months:', page.locator('section:has-text("По месеци") tbody tr').all_inner_texts())
         page.screenshot(path=SHOTS + f'finance-{width}.png', full_page=True)
         # edit + delete, month switch
         page.locator('.fin-ex').first.click(); page.wait_for_timeout(200); page.click('[data-act=fin-del]'); page.wait_for_timeout(100); page.click('[data-act=fin-del]'); page.wait_for_timeout(400)
         print('  after delete:', tiles()[1])
         page.click('[data-act=fin-month][data-v="-1"]'); page.wait_for_timeout(200); print('  October:', page.locator('.fin-nav b').inner_text(), tiles())
+        print('  margin heads now/finished month:', page.locator('.fin-t').first.locator('th').all_inner_texts())
         print('  overflow:', page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
         print('errors:', errs); b.close()
     # a member has no button and cannot reach the page
