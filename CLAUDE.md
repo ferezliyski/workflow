@@ -130,7 +130,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - Personal tasks: admin sees and assigns everyone's; a member sees only their own and can only tick the admin's tasks.
   - Settings are editable by everyone.
   - Theme switch.
-  - Admin only: statistics (today / 7 days / repeat customers), work per person (`work_stats`, popup per person) and leave tracking. The owner will finish leave in December and open it to members from the new year.
+  - Admin only: statistics, rebuilt on 4.12.2026 to be read at one glance: period chips, two tiles (orders with "n изпратени · n чакащи", total turnover) and one list with count and sum per row: "Неизпратени", "Изпратени, невзети", "Взети", "Върнати", plus "Изпратени, без данни" (sent, but the courier gave no state: BOX NOW, Speedy, no number) and "Отказани" only when there are any. The split follows the courier's state (`shipGroup`, from `orders.shipment`), not only our "Изпрати"; cancelled orders are not in the turnover. The older breakdowns (store, channel, TikTok accounts, products, months, repeat customers) sit behind "Още". Also work per person (`work_stats`, popup per person) and leave tracking. The owner will finish leave in December and open it to members from the new year.
 - **Sign-up:** needs the invite code, which is in `private.settings`. Never write the code anywhere.
 
 ## Owner's UI preferences (follow them)

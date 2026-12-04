@@ -1,0 +1,36 @@
+# Statistics: orders, turnover, and where the money is by what the courier says (not sent / sent, not taken / taken / returned).
+import os
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SHOTS = os.path.join(ROOT, 'build', 'shots') + '/'
+os.makedirs(SHOTS, exist_ok=True)
+from playwright.sync_api import sync_playwright
+SEED = r"""
+async () => { const A = window.__mockApi, db = window.__db, now = new Date().toISOString();
+  const tee = price => ({ product_type_id: 't0', name: 'Oversize Slash', is_tshirt: true, size: 'M', color: 'Черна', qty: 1, price: String(price), design: 'Sasuke', custom_design: false, note: '', stages: [{ key: 'press', name: 'Щамповане', kind: 'work' }] });
+  const mk = async (customer, price, sent, state, extra) => { const id = await A.createOrder({ customer, phone: '', recipient: '', address: '', price: '', brand: 'Meivi', channel: 'TikTok', account: '', note: '', urgent: false, due: '', needs_confirm: false, items: [tee(price)] });
+    Object.assign(db.orders.find(o => o.id === id), { waybill_at: sent ? now : null, packed_at: sent ? now : null, shipment: state ? { state, label: state } : null }, extra || {}); };
+  await mk('Чака 1', 10, false, null); await mk('Чака 2', 20, false, 'prepared');
+  await mk('В път', 30, true, 'transit'); await mk('Чака вземане', 40, true, 'waiting'); await mk('Предадена без Изпрати', 50, false, 'transit');
+  await mk('Взета 1', 60, true, 'delivered'); await mk('Взета 2', 70, true, 'delivered');
+  await mk('Връща се', 80, true, 'returning'); await mk('Върната', 90, true, 'returned');
+  await mk('Без данни', 100, true, null); await mk('Отказана', 500, false, null, { cancelled_at: now }); }
+"""
+with sync_playwright() as p:
+    for theme, width in (('dark', 390), ('light', 320)):
+        b = p.chromium.launch(args=['--no-sandbox'])
+        page = b.new_context(viewport={'width': width, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True).new_page()
+        page.set_default_timeout(6000)
+        errs = []; page.on('pageerror', lambda e: errs.append(str(e))); page.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+        page.add_init_script(f"try {{ localStorage.setItem('wf-theme', '{theme}'); }} catch (x) {{}}")
+        page.add_init_script(path=os.path.join(ROOT, 'build', 'mock.js'))
+        page.goto('file://' + os.path.join(ROOT, 'index.html')); page.wait_for_timeout(300); page.evaluate(SEED)
+        page.fill('#a-email', 'a@b.bg'); page.fill('#a-pass', 'pass123'); page.click('#auth-form button[type=submit]'); page.wait_for_timeout(800)
+        page.click('.bar .tab:has-text("Профил")'); page.wait_for_timeout(200); page.click('[data-act=tab][data-v=stats]'); page.wait_for_timeout(300)
+        print(theme, width, 'tiles:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()])
+        print('  rows:', [t.replace('\n', ' | ') for t in page.locator('.st-row').all_inner_texts()])
+        page.screenshot(path=SHOTS + f'stats-{width}.png')
+        page.click('[data-act=stats-more]'); page.wait_for_timeout(250)
+        print('  more:', page.locator('main .block h2').all_inner_texts(), '| page y:', page.evaluate('window.scrollY'))
+        page.click('.chip:has-text("Миналия месец")'); page.wait_for_timeout(200); print('  last month:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()][:2])
+        print('  overflow:', page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
+        print('errors:', errs); b.close()
