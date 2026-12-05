@@ -58,6 +58,17 @@ with sync_playwright() as p:
         for k in ('due',): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
         print('  months:', page.locator('section:has([data-v=months]) tbody tr').all_inner_texts()[-2:])
         page.screenshot(path=SHOTS + f'finance-{width}.png', full_page=True)
+        # debts: a list with what is left; an instalment tied to a debt takes it down
+        page.evaluate("document.querySelector('[data-act=fin-acc][data-v=debts]').click()"); page.wait_for_timeout(150)
+        for name, left, monthly, urgent in (('Банка', '1000', '100', False), ('Приятел', '500', '', True)):
+            page.click('button[data-act=fin-debt]:has-text("+ Дълг")'); page.wait_for_timeout(200); page.fill('#fd-name', name); page.fill('#fd-left', left); page.fill('#fd-monthly', monthly)
+            if urgent: page.check('#fd-urgent')
+            page.click('[data-act=fin-debt-save]'); page.wait_for_timeout(400)
+        print('  debts (1500, urgent first):', page.locator('[data-act=fin-acc][data-v=debts]').inner_text().replace('\n', ' '), rows('debts'))
+        page.click('[data-act=fin-new][data-v=out]'); page.wait_for_timeout(200); page.fill('#fin-amount', '100'); page.click('#pop .chip:has-text("Кредити")'); page.wait_for_timeout(100)
+        page.click('#pop .chip:has-text("Банка")'); page.screenshot(path=SHOTS + f'finance-pay-{width}.png'); page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
+        print('  after paying 100 to the bank (1400):', page.locator('[data-act=fin-acc][data-v=debts]').inner_text().replace('\n', ' '), rows('debts')[1:2])
+        page.screenshot(path=SHOTS + f'finance-debts-{width}.png', full_page=True)
         # edit + delete an income, month switch
         page.click('[data-act=fin-cat][data-v="Stripe"]'); page.wait_for_timeout(150)
         page.locator('section:has([data-v=income]) .fin-ex').first.click(); page.wait_for_timeout(200); print('  edit:', page.locator('#pop .who').inner_text())

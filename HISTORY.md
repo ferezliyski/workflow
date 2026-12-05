@@ -95,6 +95,7 @@ This file continues the work from an earlier chat with Claude. Read it together 
 27. **30.11, the request moved** (version 20261130-1536): the button is now "Заявка" in Склад → Материали, next to "+ Материал", and the requests are listed on that page. The badge moved from "Профил" to "Склад".
 28. **1–4.12** (see CLAUDE.md for each): sets in the design list, "Поръчано → Получено" for material requests, product row in "Поръчки", "Звънях" + "Задържани", auto-complete from the Meivi shop, parcel state from the shop and from Econt, picture icon, new statistics, nightly backups.
 29. **4.12, "Финанси"**: owner-only page in the Profile: income from taken parcels, typed expenses, profit, margin per product, last 6 months.
+30. **5.12, "Дългове" in "Финанси"**: a list of what is still owed, with the total and the instalments per month; an expense in "Кредити" with "Към кого" lowers the debt.
 
 ## Still to do (in the owner's order)
 
