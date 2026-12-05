@@ -74,11 +74,11 @@ members, options, product_types, product_type_stages, orders, tasks, order_notes
 
 Owner only. All three tables have RLS with one policy: `private.is_admin()` for everything; nothing for anon. Not in realtime.
 
-- `expenses`: `spent_on` date, `amount` (> 0), `category` text, `note`, `brand` ('' = общо, 'Slash', 'Meivi'), `monthly` bool (counts in every month from `spent_on` until `ended_on`), `ended_on` date, `created_by`, `created_at`.
+- `expenses`: both expenses and incomes typed by the owner (an income is a row whose `category` is Еконт, Speedy, Stripe, Cash or Друг приход). `spent_on` date, `amount` (> 0), `category` text, `note`, `brand` ('' = общо, 'Slash', 'Meivi'), `monthly` bool (counts in every month from `spent_on` until `ended_on`), `ended_on` date, `created_by`, `created_at`.
 - `finance_costs`: `product_type_id` (PK) → `cost` of materials per piece (no labour, rent…). Used only in the margin table.
-- `finance_settings`: `key` → `value`. Key `return_cost` = what one returned parcel costs. Keys `cash_start` + `cash_at` = the money the owner counted and when (the app moves it from there).
+- `finance_settings`: `key` → `value`. Key `return_cost` = what one returned parcel costs. (`return_cost`, `cash_start`, `cash_at` were tried on 5.12.2026 and are no longer read.)
 
-Income is not stored: the app counts it from `orders` (state delivered, `shipment.since`).
+Nothing in the finance sums comes from `orders`; they are shown there only for comparison.
 
 ## Backups (4.12.2026)
 

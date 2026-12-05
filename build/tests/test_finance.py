@@ -1,4 +1,4 @@
-# Finance (owner only): income from taken parcels, typed expenses, profit, margin per product, months; a member cannot open it.
+# Finance (owner only): income and expenses typed by hand, profit, margin per product, months; a member cannot open it.
 import os
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SHOTS = os.path.join(ROOT, 'build', 'shots') + '/'
@@ -31,41 +31,37 @@ with sync_playwright() as p:
         print('  closed accordions, tables:', page.locator('.fin-t').count()); page.screenshot(path=SHOTS + f'finance-closed-{width}.png', full_page=True)
         page.locator('[data-act=fin-acc][data-v=margin]').scroll_into_view_if_needed(); y0 = page.evaluate('window.scrollY'); page.evaluate("document.querySelector('[data-act=fin-acc][data-v=margin]').click()"); page.wait_for_timeout(150); y1 = page.evaluate('window.scrollY'); page.evaluate("document.querySelector('[data-act=fin-acc][data-v=months]').click()"); page.wait_for_timeout(150); print('  open:', page.locator('.fin-t').count(), '| jumped:', y1 != y0)
         print('  closed rows:', page.locator('.st-row').count())
-        for k in ('income', 'spent', 'due'): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
+        for k in ('income', 'spent'): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
         tiles = lambda: [t.replace('\n', ' | ') for t in page.locator('.tiles .tile').all_inner_texts()]
-        print(theme, width, 'tiles (130 - 35 = 95):', tiles())
-        print('  rows:', [t.replace('\n', ' | ') for t in page.locator('.st-row').all_inner_texts()])
-        # new expense
-        page.click('[data-act=fin-new]'); page.wait_for_timeout(200); page.click('[data-act=fin-save]'); page.wait_for_timeout(100); print('  empty:', page.locator('#pop .err').inner_text())
-        page.fill('#fin-amount', '12,50'); page.click('#pop .chip:has-text("Друго")'); page.fill('#fin-note', 'Пликове'); page.wait_for_timeout(100)
-        print('  categories:', page.locator('#pop .chips').first.locator('.chip').all_inner_texts()); page.screenshot(path=SHOTS + f'finance-new-{width}.png')
-        page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
-        print('  after +12,50 (82,50):', tiles()[1:], '| open rows:', page.locator('.fin-ex').all_inner_texts())
-        # costs and the cost of a returned parcel
-        y0 = page.evaluate('window.scrollY')
-        page.click('[data-act=fin-costs]'); page.wait_for_timeout(200); page.fill('#fc-t0', '20'); page.fill('#fc-ret', '5'); page.screenshot(path=SHOTS + f'finance-costs-{width}.png')
-        page.click('[data-act=fin-costs-save]'); page.wait_for_timeout(400)
-        print('  after cost 20/pc (margin only) + return 5 (130 - 52,50 = 77,50):', tiles()[1:], '| margin:', page.locator('section:has-text("Марж по продукти") tbody tr').all_inner_texts())
-        print('  margin heads running month:', page.locator('.fin-t').first.locator('th').all_inner_texts())
-        print('  months:', page.locator('section:has-text("По месеци") tbody tr').all_inner_texts())
+        rows = lambda k: [t.replace('\n', ' | ') for t in page.locator(f'section:has([data-v={k}]) .st-row, section:has([data-v={k}]) .fin-ex').all_inner_texts()]
+        print(theme, width, 'tiles (0 - 35 = -35):', tiles())
+        # income typed by hand
+        page.click('[data-act=fin-new][data-v=in]'); page.wait_for_timeout(200)
+        print('  income form:', page.locator('#pop .who').inner_text(), page.locator('#pop .chips').first.locator('.chip').all_inner_texts(), '| monthly box:', page.locator('#fin-monthly').count())
+        page.click('[data-act=fin-save]'); page.wait_for_timeout(100); print('  empty:', page.locator('#pop .err').inner_text())
+        page.fill('#fin-amount', '200'); page.click('#pop .chip:has-text("Еконт")'); page.fill('#fin-note', 'Превод вторник'); page.wait_for_timeout(100)
+        page.screenshot(path=SHOTS + f'finance-income-{width}.png'); page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
+        page.click('[data-act=fin-new][data-v=in]'); page.wait_for_timeout(200); page.fill('#fin-amount', '50,50'); page.click('#pop .chip:has-text("Stripe")'); page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
+        print('  after income 250,50 (215,50):', tiles())
+        print('  income rows:', rows('income'))
+        # expense
+        page.click('[data-act=fin-new][data-v=out]'); page.wait_for_timeout(200)
+        print('  expense form:', page.locator('#pop .who').inner_text(), page.locator('#pop .chips').first.locator('.chip').all_inner_texts())
+        page.fill('#fin-amount', '12,50'); page.click('#pop .chip:has-text("Материали")'); page.fill('#fin-note', 'Пликове'); page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
+        print('  after expense 12,50 (47,50 / 203,00):', tiles()[1:])
+        print('  expense rows:', rows('spent'))
+        # the cost per piece changes only the margin table
+        page.click('[data-act=fin-costs]'); page.wait_for_timeout(200); page.fill('#fc-t0', '20'); page.click('[data-act=fin-costs-save]'); page.wait_for_timeout(400)
+        print('  after cost 20/pc, tiles unchanged:', tiles()[1:], '| margin:', page.locator('section:has([data-v=margin]) tbody tr').all_inner_texts())
+        for k in ('due',): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
+        print('  months:', page.locator('section:has([data-v=months]) tbody tr').all_inner_texts()[-2:])
         page.screenshot(path=SHOTS + f'finance-{width}.png', full_page=True)
-        # edit + delete, month switch
-        page.locator('.fin-ex').first.click(); page.wait_for_timeout(200); page.click('[data-act=fin-del]'); page.wait_for_timeout(100); page.click('[data-act=fin-del]'); page.wait_for_timeout(400)
-        print('  after delete:', tiles()[1])
-        page.click('[data-act=fin-month][data-v="-1"]'); page.wait_for_timeout(200); print('  October:', page.locator('.fin-nav b').inner_text(), tiles())
-        print('  margin heads now/finished month:', page.locator('.fin-t').first.locator('th').all_inner_texts())
-        # cash: counted sum, what is still to pay this month, what is on the road
-        page.click('[data-act=fin-month][data-v="1"]'); page.wait_for_timeout(150)
-        print('  cash tile before:', page.locator('.tile.cash').inner_text().replace('\n', ' | '), '| end block:', page.locator('[data-act=fin-acc][data-v=end]').count())
-        page.evaluate("window.__db.expenses.push({ id: 'e9', spent_on: '2026-10-25', amount: 300, category: 'Кредити', note: 'Вноска', brand: '', monthly: true, ended_on: null, created_at: '2026-10-25T10:00:00Z' })")
-        page.click('[data-act=fin-cash]'); page.wait_for_timeout(200); page.fill('#fin-cash', '1000'); page.click('[data-act=fin-cash-save]'); page.wait_for_timeout(400)
-        print('  cash tile (1000, left 1000 - 300 + 30 = 730):', page.locator('.tile.cash').inner_text().replace('\n', ' | '))
-        page.evaluate("document.querySelector('[data-act=fin-acc][data-v=end]').click()"); page.wait_for_timeout(150)
-        print('  end block:', [t.replace('\n', ' | ') for t in page.locator('section:has([data-v=end]) .st-row, section:has([data-v=end]) .fin-ex').all_inner_texts()])
-        page.evaluate("window.__db.expenses.push({ id: 'e10', spent_on: '2026-11-18', amount: 900, category: 'Материали', note: 'Худи', brand: '', monthly: false, ended_on: null, created_at: '2026-11-18T12:00:00Z' })")
-        page.click('.back'); page.wait_for_timeout(150); page.click('[data-act=tab][data-v=finance]'); page.wait_for_timeout(400)
-        print('  after paying 900 today (cash 100, short 170):', page.locator('.tile.cash').inner_text().replace('\n', ' | '))
-        page.evaluate('window.scrollTo(0, 0)'); page.screenshot(path=SHOTS + f'finance-cash-{width}.png', full_page=True)
+        # edit + delete an income, month switch
+        page.click('[data-act=fin-cat][data-v="Stripe"]'); page.wait_for_timeout(150)
+        page.locator('section:has([data-v=income]) .fin-ex').first.click(); page.wait_for_timeout(200); print('  edit:', page.locator('#pop .who').inner_text())
+        page.click('[data-act=fin-del]'); page.wait_for_timeout(100); page.click('[data-act=fin-del]'); page.wait_for_timeout(400)
+        print('  after delete:', tiles()[0])
+        page.click('[data-act=fin-month][data-v="-1"]'); page.wait_for_timeout(200); print('  October (0 - 15):', page.locator('.fin-nav b').inner_text(), tiles())
         print('  overflow:', page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
         print('errors:', errs); b.close()
     # a member has no button and cannot reach the page
