@@ -606,7 +606,7 @@ const shipOf = o => { const s = o.shipment; return s && s.state && (!s.tracking 
 // day 1 is the calendar day (Europe/Sofia) on which the state began, the same count as in the shop
 // how long the order has been with us, in Sofia days: today blue, yesterday green, the day after yellow, then red; a sent order shows its date
 const ageDays = o => Math.max(0, Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(new Date(o.created_at)))) / 864e5));
-const ageHtml = o => { if (o.waybill_at) return `<span class="num">${e(day(o.created_at))}</span>`; const n = ageDays(o); return `<span class="num age a${Math.min(n, 3)}">${n ? n + ' д' : 'днес'}</span>`; };
+const ageHtml = o => { if (o.waybill_at) return `<span class="num">${e(day(o.created_at))}</span>`; const n = ageDays(o); return `<span class="num age a${Math.min(n, 3)}">${n || 'Днес'}</span>`; };
 const shipDays = o => { const s = shipOf(o), t = s && s.since ? new Date(s.since) : null; return !t || isNaN(t) ? 0 : Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(t))) / 864e5) + 1; };
 const shipLate = o => { const s = shipOf(o); return !!s && s.state === 'waiting' && shipDays(o) >= SHIP_LATE; };
 const shipCls = o => { const st = shipOf(o).state; return st === 'delivered' ? 'paid' : shipLate(o) || ['failed', 'returning', 'returned', 'problem'].includes(st) ? 'urgent' : ''; };
