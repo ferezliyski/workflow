@@ -34,7 +34,7 @@ with sync_playwright() as p:
         # new expense
         page.click('[data-act=fin-new]'); page.wait_for_timeout(200); page.click('[data-act=fin-save]'); page.wait_for_timeout(100); print('  empty:', page.locator('#pop .err').inner_text())
         page.fill('#fin-amount', '12,50'); page.click('#pop .chip:has-text("Друго")'); page.fill('#fin-note', 'Пликове'); page.wait_for_timeout(100)
-        page.screenshot(path=SHOTS + f'finance-new-{width}.png')
+        print('  categories:', page.locator('#pop .chips').first.locator('.chip').all_inner_texts()); page.screenshot(path=SHOTS + f'finance-new-{width}.png')
         page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
         print('  after +12,50 (82,50):', tiles()[1:], '| open rows:', page.locator('.fin-ex').all_inner_texts())
         # costs and the cost of a returned parcel

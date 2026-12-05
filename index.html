@@ -417,7 +417,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261205-1344';
+const VERSION = '20261205-1840';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1657,7 +1657,7 @@ function statsMoreHtml(list) {
 // Cash view: income = orders the customers took in the month (by the courier's date); expenses = what the owner typed in.
 // Materials are counted by themselves: the cost per piece (materials only) × the pieces taken. Buying materials is not typed as an expense.
 // Everything typed in is an indirect cost (salaries, rent, ads…); it is spread over the products by their income for the real margin.
-const FIN_CATS = ['Реклама', 'Заплати', 'Куриер', 'Наем и сметки', 'Оборудване', 'Софтуер и такси', 'Данъци', 'Друго'];
+const FIN_CATS = ['Консумативи', 'Реклама', 'Заплати', 'Куриер', 'Наем и сметки', 'Оборудване', 'Софтуер и такси', 'Данъци', 'Друго'];
 const FIN_MONTHS = ['Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни', 'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'];
 const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const numIn = v => { const n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
@@ -2832,6 +2832,7 @@ document.addEventListener('input', ev => {
   }
   if (UI.finCosts && ev.target.dataset.cost) { UI.finCosts.vals[ev.target.dataset.cost] = ev.target.value; return; }
   if (UI.finEdit && /^fin-/.test(ev.target.id)) { const E = UI.finEdit, t = ev.target;
+    if (E.err) { E.err = ''; const x = document.querySelector('#pop .err'); if (x) x.textContent = ''; }
     if (t.id === 'fin-amount') E.amount = t.value; else if (t.id === 'fin-date') E.date = t.value; else if (t.id === 'fin-note') E.note = t.value; else if (t.id === 'fin-monthly') { E.monthly = t.checked; renderPop(); }
     return; }
   if (UI.matEdit) {
