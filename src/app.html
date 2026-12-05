@@ -262,6 +262,10 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .block h2 .acc i{font-style:normal;font-size:20px;font-weight:500;color:var(--soft);min-width:20px;text-align:center}
 .block h2 .acc + .link{margin-left:12px}
 .block h2:has(.acc[aria-expanded=false]){margin-bottom:0}
+.block.st:has(.acc){padding:12px 14px}
+.block.st:has(.acc[aria-expanded=true]){padding-bottom:4px}
+.block.st h2:has(.acc[aria-expanded=true]){margin:0 0 4px}
+.block.st h2:has(.acc[aria-expanded=false]){margin:0}
 .fin-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .fin-nav b{font-size:16px}
 .fin-nav .fbtn{min-width:46px;font-size:18px}
@@ -1717,21 +1721,21 @@ function viewFinance() {
       ${tile('Разходи', eur(M.spent), M.mat ? `${eur(M.mat)} материали` : '')}
       ${tile('Печалба', eur(M.profit), M.income > 0 ? `${Math.round(M.profit / M.income * 100)}% от приходите` : '', M.profit < 0 ? 'neg' : 'pos')}
     </div>
-    <section class="block st"><h2><span>Приходи</span></h2>
+    <section class="block st"><h2>${acc('income', 'Приходи')}</h2>${!open.income ? '' : `
       ${row('taken', 'Взети', M.taken.length, M.income)}
       ${byBrand.length > 1 ? byBrand.map(x => row('sub', x.b, x.l.length, sumPrice(x.l))).join('') : ''}
       ${row('gone', `Върнати${sent ? ` · ${Math.round(M.back.length / sent * 100)}%` : ''}`, M.back.length, sumPrice(M.back))}
-    </section>
-    <section class="block st"><h2><span>Разходи</span></h2>
+    `}</section>
+    <section class="block st"><h2>${acc('spent', 'Разходи')}</h2>${!open.spent ? '' : `
       ${M.mat ? row('', 'Материали', M.matN, M.mat) : ''}
       ${catHtml}
       ${M.retCost && M.back.length ? row('gone', 'Върнати пратки', M.back.length, M.back.length * M.retCost) : ''}
       ${cats.length || M.mat || (M.retCost && M.back.length) ? '' : '<p class="empty" style="padding:10px 0">Няма разходи за месеца.</p>'}
-    </section>
-    <section class="block st"><h2><span>Очакват се</span></h2>
+    `}</section>
+    <section class="block st"><h2>${acc('due', 'Очакват се')}</h2>${!open.due ? '' : `
       ${row('road', 'Изпратени, невзети', road.length, sumPrice(road))}
       ${row('wait', 'Неизпратени', wait.length, sumPrice(wait))}
-    </section>
+    `}</section>
     <section class="block"><h2>${acc('margin', 'Марж по продукти')}</h2>
       ${!open.margin ? '' : '<button class="btn ghost wide" data-act="fin-costs" style="margin:10px 0 4px">Материали за 1 брой</button>'}
       ${!open.margin ? '' : prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th>${whole ? '<th>Реален</th>' : ''}</tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
@@ -1775,7 +1779,7 @@ async function saveExpense() {
   E.busy = true; E.err = ''; renderPop();
   try { if (E.id) await api.update('expenses', E.id, row); else await api.insert('expenses', row); }
   catch (x) { E.busy = false; E.err = 'Не се записа. Провери интернета.'; return renderPop(); }
-  UI.finEdit = null; UI.finCat = row.category; renderPop(); toast('Записано'); return loadFinance();
+  UI.finEdit = null; UI.finCat = row.category; UI.finOpen = { ...(UI.finOpen || {}), spent: true }; renderPop(); toast('Записано'); return loadFinance();
 }
 async function saveCosts() {
   const C = UI.finCosts, F = UI.fin, jobs = [];

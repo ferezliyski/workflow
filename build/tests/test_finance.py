@@ -30,6 +30,8 @@ with sync_playwright() as p:
         page.click('[data-act=tab][data-v=finance]'); page.wait_for_timeout(400)
         print('  closed accordions, tables:', page.locator('.fin-t').count()); page.screenshot(path=SHOTS + f'finance-closed-{width}.png', full_page=True)
         page.locator('[data-act=fin-acc][data-v=margin]').scroll_into_view_if_needed(); y0 = page.evaluate('window.scrollY'); page.evaluate("document.querySelector('[data-act=fin-acc][data-v=margin]').click()"); page.wait_for_timeout(150); y1 = page.evaluate('window.scrollY'); page.evaluate("document.querySelector('[data-act=fin-acc][data-v=months]').click()"); page.wait_for_timeout(150); print('  open:', page.locator('.fin-t').count(), '| jumped:', y1 != y0)
+        print('  closed rows:', page.locator('.st-row').count())
+        for k in ('income', 'spent', 'due'): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
         tiles = lambda: [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()]
         print(theme, width, 'tiles (130 - 35 = 95):', tiles())
         print('  rows:', [t.replace('\n', ' | ') for t in page.locator('.st-row').all_inner_texts()])
