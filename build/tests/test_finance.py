@@ -32,7 +32,7 @@ with sync_playwright() as p:
         page.locator('[data-act=fin-acc][data-v=margin]').scroll_into_view_if_needed(); y0 = page.evaluate('window.scrollY'); page.evaluate("document.querySelector('[data-act=fin-acc][data-v=margin]').click()"); page.wait_for_timeout(150); y1 = page.evaluate('window.scrollY'); page.evaluate("document.querySelector('[data-act=fin-acc][data-v=months]').click()"); page.wait_for_timeout(150); print('  open:', page.locator('.fin-t').count(), '| jumped:', y1 != y0)
         print('  closed rows:', page.locator('.st-row').count())
         for k in ('income', 'spent', 'due'): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
-        tiles = lambda: [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()]
+        tiles = lambda: [t.replace('\n', ' | ') for t in page.locator('.tiles .tile').all_inner_texts()]
         print(theme, width, 'tiles (130 - 35 = 95):', tiles())
         print('  rows:', [t.replace('\n', ' | ') for t in page.locator('.st-row').all_inner_texts()])
         # new expense
@@ -45,7 +45,7 @@ with sync_playwright() as p:
         y0 = page.evaluate('window.scrollY')
         page.click('[data-act=fin-costs]'); page.wait_for_timeout(200); page.fill('#fc-t0', '20'); page.fill('#fc-ret', '5'); page.screenshot(path=SHOTS + f'finance-costs-{width}.png')
         page.click('[data-act=fin-costs-save]'); page.wait_for_timeout(400)
-        print('  after materials 20/pc + return 5 (130 - 40 - 52,50 = 37,50):', tiles()[1:], '| margin:', page.locator('section:has-text("Марж по продукти") tbody tr').all_inner_texts())
+        print('  after cost 20/pc (margin only) + return 5 (130 - 52,50 = 77,50):', tiles()[1:], '| margin:', page.locator('section:has-text("Марж по продукти") tbody tr').all_inner_texts())
         print('  margin heads running month:', page.locator('.fin-t').first.locator('th').all_inner_texts())
         print('  months:', page.locator('section:has-text("По месеци") tbody tr').all_inner_texts())
         page.screenshot(path=SHOTS + f'finance-{width}.png', full_page=True)
@@ -54,6 +54,18 @@ with sync_playwright() as p:
         print('  after delete:', tiles()[1])
         page.click('[data-act=fin-month][data-v="-1"]'); page.wait_for_timeout(200); print('  October:', page.locator('.fin-nav b').inner_text(), tiles())
         print('  margin heads now/finished month:', page.locator('.fin-t').first.locator('th').all_inner_texts())
+        # cash: counted sum, what is still to pay this month, what is on the road
+        page.click('[data-act=fin-month][data-v="1"]'); page.wait_for_timeout(150)
+        print('  cash tile before:', page.locator('.tile.cash').inner_text().replace('\n', ' | '), '| end block:', page.locator('[data-act=fin-acc][data-v=end]').count())
+        page.evaluate("window.__db.expenses.push({ id: 'e9', spent_on: '2026-10-25', amount: 300, category: 'Кредити', note: 'Вноска', brand: '', monthly: true, ended_on: null, created_at: '2026-10-25T10:00:00Z' })")
+        page.click('[data-act=fin-cash]'); page.wait_for_timeout(200); page.fill('#fin-cash', '1000'); page.click('[data-act=fin-cash-save]'); page.wait_for_timeout(400)
+        print('  cash tile (1000, left 1000 - 300 + 30 = 730):', page.locator('.tile.cash').inner_text().replace('\n', ' | '))
+        page.evaluate("document.querySelector('[data-act=fin-acc][data-v=end]').click()"); page.wait_for_timeout(150)
+        print('  end block:', [t.replace('\n', ' | ') for t in page.locator('section:has([data-v=end]) .st-row, section:has([data-v=end]) .fin-ex').all_inner_texts()])
+        page.evaluate("window.__db.expenses.push({ id: 'e10', spent_on: '2026-11-18', amount: 900, category: 'Материали', note: 'Худи', brand: '', monthly: false, ended_on: null, created_at: '2026-11-18T12:00:00Z' })")
+        page.click('.back'); page.wait_for_timeout(150); page.click('[data-act=tab][data-v=finance]'); page.wait_for_timeout(400)
+        print('  after paying 900 today (cash 100, short 170):', page.locator('.tile.cash').inner_text().replace('\n', ' | '))
+        page.evaluate('window.scrollTo(0, 0)'); page.screenshot(path=SHOTS + f'finance-cash-{width}.png', full_page=True)
         print('  overflow:', page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
         print('errors:', errs); b.close()
     # a member has no button and cannot reach the page

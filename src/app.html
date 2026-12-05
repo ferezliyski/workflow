@@ -266,6 +266,10 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .block.st:has(.acc[aria-expanded=true]){padding-bottom:4px}
 .block.st h2:has(.acc[aria-expanded=true]){margin:0 0 4px}
 .block.st h2:has(.acc[aria-expanded=false]){margin:0}
+.tile.cash{appearance:none;display:flex;width:100%;margin-bottom:10px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.tile.cash.neg b{color:inherit}
+.tile.cash.neg small{color:var(--accent);font-weight:700}
+div.fin-ex{cursor:default}
 .fin-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .fin-nav b{font-size:16px}
 .fin-nav .fbtn{min-width:46px;font-size:18px}
@@ -906,7 +910,7 @@ function bodyHtml(o) {
 // so the body is pinned in place and its scroll position restored on close.
 let lockY = null;
 function lockPage() {
-  const on = !!(UI.open || UI.fopen || UI.task || UI.workPerson || UI.leavePerson || UI.leaveEdit || UI.stockEdit || UI.retEdit || UI.matEdit || UI.reqEdit || UI.finEdit || UI.finCosts || F);
+  const on = !!(UI.open || UI.fopen || UI.task || UI.workPerson || UI.leavePerson || UI.leaveEdit || UI.stockEdit || UI.retEdit || UI.matEdit || UI.reqEdit || UI.finEdit || UI.finCosts || UI.finCash || F);
   const st = document.body.style;
   if (on && lockY === null) {
     lockY = window.scrollY;
@@ -951,7 +955,7 @@ function renderPop() {
     lockPage();
     return;
   }
-  if ((UI.finEdit || UI.finCosts) && UI.tab === 'finance' && UI.fin && !UI.fin.err) {
+  if ((UI.finEdit || UI.finCosts || UI.finCash) && UI.tab === 'finance' && UI.fin && !UI.fin.err) {
     const prev = box.querySelector('.pop-in');
     const keepY = prev && prev.dataset.kind === 'fin' ? prev.scrollTop : 0;
     box.innerHTML = finPopHtml();
@@ -959,7 +963,7 @@ function renderPop() {
     lockPage();
     return;
   }
-  UI.finEdit = null; UI.finCosts = null;
+  UI.finEdit = null; UI.finCosts = null; UI.finCash = null;
   if (UI.matEdit && UI.tab === 'materials' && UI.mat && UI.mat.list) {
     const prev = box.querySelector('.pop-in');
     const keepY = prev && prev.dataset.kind === 'mat' ? prev.scrollTop : 0;
@@ -1653,9 +1657,9 @@ function statsMoreHtml(list) {
 
 /* ---------- finance (owner only) ---------- */
 // Cash view: income = orders the customers took in the month (by the courier's date); expenses = what the owner typed in.
-// Materials are counted by themselves: the cost per piece (materials only) × the pieces taken. Buying materials is not typed as an expense.
-// Everything typed in is an indirect cost (salaries, rent, ads…); it is spread over the products by their income for the real margin.
-const FIN_CATS = ['Консумативи', 'Реклама', 'Заплати', 'Куриер', 'Наем и сметки', 'Оборудване', 'Софтуер и такси', 'Данъци', 'Друго'];
+// Expenses are only what was really paid, typed by the owner (materials too). The cost per piece is used only in the margin table.
+// "Пари" = the sum the owner counted (cash_start at cash_at) + what was taken since − what was paid since.
+const FIN_CATS = ['Материали', 'Консумативи', 'Реклама', 'Заплати', 'Кредити', 'Куриер', 'Наем и сметки', 'Оборудване', 'Софтуер и такси', 'Данъци', 'Друго'];
 const FIN_MONTHS = ['Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни', 'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'];
 const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const numIn = v => { const n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
@@ -1678,12 +1682,39 @@ function finMonth(key) {
   const back = live.filter(h => shipGroup(h) === 'back' && inM(finDate(h)));
   const F = UI.fin, retCost = numIn(F.settings.return_cost) || 0;
   const rows = F.expenses.filter(x => x.monthly ? x.spent_on.slice(0, 7) <= key && (!x.ended_on || x.ended_on.slice(0, 7) >= key) : x.spent_on.slice(0, 7) === key);
-  const indirect = rows.reduce((t, x) => t + Number(x.amount), 0) + back.length * retCost;
-  const income = sumPrice(taken), costOf = finCostOf();
-  let mat = 0, matN = 0;
-  taken.forEach(h => (h.items || []).forEach(it => { const c = costOf(it.name); if (c != null) { mat += c * (it.qty || 1); matN += it.qty || 1; } }));
-  const spent = mat + indirect;
-  return { key, taken, back, rows, retCost, income, mat, matN, indirect, spent, profit: income - spent };
+  const spent = rows.reduce((t, x) => t + Number(x.amount), 0) + back.length * retCost;
+  const income = sumPrice(taken);
+  return { key, taken, back, rows, retCost, income, spent, profit: income - spent };
+}
+// the days an expense falls on between two days (inclusive); a monthly one on its day of the month (the last day in a shorter month)
+function finOccur(x, fromDay, toDay) {
+  if (!x.monthly) return x.spent_on >= fromDay && x.spent_on <= toDay ? [x.spent_on] : [];
+  const out = [], dom = Number(x.spent_on.slice(8)); let [y, m] = x.spent_on.split('-').map(Number);
+  for (let i = 0; i < 600; i++) {
+    const d = `${y}-${String(m).padStart(2, '0')}-${String(Math.min(dom, new Date(y, m, 0).getDate())).padStart(2, '0')}`;
+    if (d > toDay || (x.ended_on && d.slice(0, 7) > x.ended_on.slice(0, 7))) break;
+    if (d >= fromDay) out.push(d);
+    if (++m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+function finCash() {
+  const F = UI.fin, at = F.settings.cash_at, start = numIn(F.settings.cash_start);
+  if (!at || Number.isNaN(start)) return null;
+  const t0 = new Date(at), day0 = isoDay(t0), now = new Date(), today = isoDay(now), end = isoDay(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+  const live = D.history.filter(h => !h.cancelled_at), since = h => new Date(finDate(h)) > t0;
+  const income = sumPrice(live.filter(h => shipGroup(h) === 'taken' && since(h)));
+  let paid = live.filter(h => shipGroup(h) === 'back' && since(h)).length * (numIn(F.settings.return_cost) || 0);
+  const due = [];
+  F.expenses.forEach(x => {
+    const amount = Number(x.amount);
+    if (x.monthly) paid += finOccur(x, day0, today).filter(d => d > day0).length * amount;
+    else if (x.spent_on <= today && (x.spent_on > day0 || (x.spent_on === day0 && new Date(x.created_at) > t0))) paid += amount;
+    finOccur(x, today, end).filter(d => d > today).forEach(d => due.push({ d, x, amount }));
+  });
+  due.sort((a, b) => a.d < b.d ? -1 : 1);
+  const road = sumPrice(live.filter(h => shipGroup(h) === 'road')), cash = start + income - paid, dueSum = due.reduce((t, r) => t + r.amount, 0);
+  return { at: t0, cash, due, dueSum, road, left: cash - dueSum + road };
 }
 function viewFinance() {
   const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button>`;
@@ -1703,34 +1734,41 @@ function viewFinance() {
   const exRow = x => `<button class="fin-ex" data-act="fin-edit" data-id="${x.id}"><span>${e(day(x.spent_on))}${x.monthly ? ' · всеки месец' : ''}${x.brand ? ' · ' + e(x.brand) : ''}${x.note ? ' · ' + e(x.note) : ''}</span><b>${e(eur(x.amount))}</b></button>`;
   const catHtml = cats.map(g => `<button class="st-row tap" data-act="fin-cat" data-v="${e(g.c)}" aria-expanded="${UI.finCat === g.c}"><span class="st-l">${e(g.c)}</span><span class="st-n">${g.l.length}</span><b class="st-s">${e(eur(g.l.reduce((t, x) => t + Number(x.amount), 0)))}</b></button>${UI.finCat === g.c ? g.l.map(exRow).join('') : ''}`).join('');
   // margin per product: what was taken this month, with the cost typed by the owner
-  const pm = new Map(), costOf = finCostOf(), whole = key < ym(new Date());   // the real margin only for a finished month: mid-month the whole month's costs meet a few days of income
+  const pm = new Map(), costOf = finCostOf();
   M.taken.forEach(h => (h.items || []).forEach(it => { const r = pm.get(it.name) || { n: 0, rev: 0 }; r.n += it.qty || 1; r.rev += (Number(it.price) || 0) * (it.qty || 1); pm.set(it.name, r); }));
   const prodRows = [...pm.entries()].sort((a, b) => b[1].rev - a[1].rev).map(([name, r]) => {
-    const c = costOf(name), mar = c == null ? null : r.rev - c * r.n, real = mar == null ? null : mar - (M.income > 0 ? M.indirect * r.rev / M.income : 0);
+    const c = costOf(name), mar = c == null ? null : r.rev - c * r.n;
     const cell = v => `<td class="${v == null ? 'z' : 'v'} ${v < 0 ? 'neg' : ''}">${v == null ? '·' : e(eur(v)) + (r.rev > 0 ? `<small>${Math.round(v / r.rev * 100)}%</small>` : '')}</td>`;
-    return `<tr><td>${e(name)}<small>${r.n} бр. · ${e(eur(r.rev))}</small></td>${cell(mar)}${whole ? cell(real) : ''}</tr>`; }).join('');
+    return `<tr><td>${e(name)}<small>${r.n} бр. · ${e(eur(r.rev))}</small></td>${cell(mar)}</tr>`; }).join('');
   const months = [];
   for (let i = 5; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); months.push(finMonth(ym(d))); }
-  const nowKey = ym(new Date()), open = UI.finOpen || {};
+  const nowKey = ym(new Date()), open = UI.finOpen || {}, C = finCash();
   const acc = (k, label) => `<button class="acc" data-act="fin-acc" data-v="${k}" aria-expanded="${!!open[k]}"><span>${label}</span><i>${open[k] ? '−' : '+'}</i></button>`;
   return `${head}
     <div class="top"><h1>Финанси</h1><button class="fbtn" data-act="fin-new">+ Разход</button></div>
     <div class="fin-nav"><button class="fbtn" data-act="fin-month" data-v="-1" aria-label="Предишен месец">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="fin-month" data-v="1" aria-label="Следващ месец" ${key >= nowKey ? 'disabled' : ''}>›</button></div>
+    <button class="tile cash ${C && C.left < 0 ? 'neg' : ''}" data-act="fin-cash"><span>Пари</span><b>${C ? e(eur(C.cash)) : 'Въведи'}</b>${C ? `<small>${C.left < 0 ? 'до края на месеца не достигат ' + e(eur(-C.left)) : 'до края на месеца остават ' + e(eur(C.left))}</small>` : ''}</button>
     <div class="tiles three">
       ${tile('Приходи', eur(M.income), `${M.taken.length} взети`)}
-      ${tile('Разходи', eur(M.spent), M.mat ? `${eur(M.mat)} материали` : '')}
+      ${tile('Разходи', eur(M.spent), '')}
       ${tile('Печалба', eur(M.profit), M.income > 0 ? `${Math.round(M.profit / M.income * 100)}% от приходите` : '', M.profit < 0 ? 'neg' : 'pos')}
     </div>
+    ${!C ? '' : `<section class="block st"><h2>${acc('end', 'До края на месеца')}</h2>${!open.end ? '' : `
+      ${row('', 'Пари сега', '', C.cash)}
+      ${row('gone', 'Предстои да платиш', C.due.length, C.dueSum)}
+      ${C.due.map(r => `<div class="fin-ex"><span>${e(day(r.d))} · ${e(r.x.category)}${r.x.note ? ' · ' + e(r.x.note) : ''}</span><b>${e(eur(r.amount))}</b></div>`).join('')}
+      ${row('road', 'Изпратени, невзети', '', C.road)}
+      ${row(C.left < 0 ? 'gone' : 'taken', C.left < 0 ? 'Не достигат' : 'Остават', '', Math.abs(C.left))}
+    `}</section>`}
     <section class="block st"><h2>${acc('income', 'Приходи')}</h2>${!open.income ? '' : `
       ${row('taken', 'Взети', M.taken.length, M.income)}
       ${byBrand.length > 1 ? byBrand.map(x => row('sub', x.b, x.l.length, sumPrice(x.l))).join('') : ''}
       ${row('gone', `Върнати${sent ? ` · ${Math.round(M.back.length / sent * 100)}%` : ''}`, M.back.length, sumPrice(M.back))}
     `}</section>
     <section class="block st"><h2>${acc('spent', 'Разходи')}</h2>${!open.spent ? '' : `
-      ${M.mat ? row('', 'Материали', M.matN, M.mat) : ''}
       ${catHtml}
       ${M.retCost && M.back.length ? row('gone', 'Върнати пратки', M.back.length, M.back.length * M.retCost) : ''}
-      ${cats.length || M.mat || (M.retCost && M.back.length) ? '' : '<p class="empty" style="padding:10px 0">Няма разходи за месеца.</p>'}
+      ${cats.length || (M.retCost && M.back.length) ? '' : '<p class="empty" style="padding:10px 0">Няма разходи за месеца.</p>'}
     `}</section>
     <section class="block st"><h2>${acc('due', 'Очакват се')}</h2>${!open.due ? '' : `
       ${row('road', 'Изпратени, невзети', road.length, sumPrice(road))}
@@ -1738,7 +1776,7 @@ function viewFinance() {
     `}</section>
     <section class="block"><h2>${acc('margin', 'Марж по продукти')}</h2>
       ${!open.margin ? '' : '<button class="btn ghost wide" data-act="fin-costs" style="margin:10px 0 4px">Материали за 1 брой</button>'}
-      ${!open.margin ? '' : prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th>${whole ? '<th>Реален</th>' : ''}</tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
+      ${!open.margin ? '' : prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th></tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
     </section>
     <section class="block"><h2>${acc('months', 'По месеци')}</h2>${!open.months ? '' : `<div class="tbl-wrap"><table class="fin-t">
       <thead><tr><th>Месец</th><th>Приходи</th><th>Разходи</th><th>Печалба</th></tr></thead>
@@ -1747,7 +1785,10 @@ function viewFinance() {
 }
 function finPopHtml() {
   let title, body, btn, act;
-  if (UI.finCosts) {
+  if (UI.finCash) {
+    const K = UI.finCash; title = 'Пари сега'; btn = 'Запази'; act = 'fin-cash-save';
+    body = `<label class="lbl" for="fin-cash">Сума (€)</label><input class="field" id="fin-cash" inputmode="decimal" value="${e(K.val)}" autocomplete="off"><p class="err" role="alert">${e(K.err || '')}</p>`;
+  } else if (UI.finCosts) {
     const C = UI.finCosts; title = 'Материали за 1 брой'; btn = 'Запази'; act = 'fin-costs-save';
     body = D.types.map(t => `<div class="mat-in"><label for="fc-${t.id}">${e(t.name)}</label><input class="field" id="fc-${t.id}" data-cost="${t.id}" inputmode="decimal" value="${e(C.vals[t.id] != null ? C.vals[t.id] : '')}" autocomplete="off"></div>`).join('')
       + `<div class="mat-in"><label for="fc-ret">Върната пратка</label><input class="field" id="fc-ret" data-cost="return" inputmode="decimal" value="${e(C.vals.return != null ? C.vals.return : '')}" autocomplete="off"></div><p class="err" role="alert">${e(C.err || '')}</p>`;
@@ -1764,7 +1805,7 @@ function finPopHtml() {
       ${E.id ? `<div class="actions"><button class="btn danger" data-act="fin-del">${UI.armed === 'fin:' + E.id ? 'Натисни пак, за да изтриеш' : 'Изтрий разхода'}</button></div>` : ''}
       <p class="err" role="alert">${e(E.err || '')}</p>`;
   }
-  const busy = (UI.finCosts || UI.finEdit).busy;
+  const busy = (UI.finCash || UI.finCosts || UI.finEdit).busy;
   return `<div class="pop" data-act="close-pop"><div class="pop-in" data-kind="fin" role="dialog" aria-modal="true" aria-label="${e(title)}">
     <div class="pop-head"><b class="who">${e(title)}</b><button class="pop-x" data-act="close-pop" data-x="1">Затвори</button></div>
     <div class="card-body">${body}<button class="btn wide" data-act="${act}" ${busy ? 'disabled' : ''}>${btn}</button></div>
@@ -1780,6 +1821,14 @@ async function saveExpense() {
   try { if (E.id) await api.update('expenses', E.id, row); else await api.insert('expenses', row); }
   catch (x) { E.busy = false; E.err = 'Не се записа. Провери интернета.'; return renderPop(); }
   UI.finEdit = null; UI.finCat = row.category; UI.finOpen = { ...(UI.finOpen || {}), spent: true }; renderPop(); toast('Записано'); return loadFinance();
+}
+async function saveCash() {
+  const K = UI.finCash, n = numIn(K.val);
+  if (Number.isNaN(n)) { K.err = 'Напиши сумата.'; return renderPop(); }
+  K.busy = true; K.err = ''; renderPop();
+  try { await api.upsert('finance_settings', { key: 'cash_start', value: String(Math.round(n * 100) / 100) }); await api.upsert('finance_settings', { key: 'cash_at', value: new Date().toISOString() }); }
+  catch (x) { K.busy = false; K.err = 'Не се записа. Провери интернета.'; return renderPop(); }
+  UI.finCash = null; renderPop(); toast('Записано'); return loadFinance();
 }
 async function saveCosts() {
   const C = UI.finCosts, F = UI.fin, jobs = [];
@@ -2482,7 +2531,7 @@ document.addEventListener('click', async ev => {
       if (UI.armed !== 'req:' + id) { UI.armed = 'req:' + id; return render(); }
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
       return act(() => api.remove('material_requests', id));
-    case 'tab': UI.finEdit = null; UI.finCosts = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock' || v === 'missing') setTimeout(loadStockMoves, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
+    case 'tab': UI.finEdit = null; UI.finCosts = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock' || v === 'missing') setTimeout(loadStockMoves, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
     case 'filter': UI.filter = v; return render();
     case 'brand': UI.brand = v; return render();
@@ -2494,7 +2543,7 @@ document.addEventListener('click', async ev => {
     case 'store': UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; UI.store = v; UI.tab = v; if (v === 'materials') setTimeout(loadMaterials, 0); if (v === 'stock') setTimeout(loadStockMoves, 0); return render();
     case 'sum-mode': UI.sumMode = v; return render();
     case 'open': UI.task = null; UI.editPhone = null; UI.itemEdit = null; UI.open = id; return renderPop();
-    case 'close-pop': if (!b.dataset.x && ev.target !== b) return; if (UI.finEdit || UI.finCosts) { UI.finEdit = null; UI.finCosts = null; return renderPop(); } if (UI.reqEdit) { UI.reqEdit = null; return renderPop(); } if (UI.stockEdit) { UI.stockEdit = null; return renderPop(); } if (UI.retEdit) { UI.retEdit = null; return renderPop(); } if (UI.matEdit) { UI.matEdit = null; return renderPop(); } if (UI.leaveEdit) { UI.leaveEdit = null; return renderPop(); } UI.leavePerson = null; UI.itemEdit = null; UI.workPerson = null; if (UI.task) { UI.task = null; return renderPop(); } UI.open = null; UI.fopen = false; return renderPop();
+    case 'close-pop': if (!b.dataset.x && ev.target !== b) return; if (UI.finEdit || UI.finCosts || UI.finCash) { UI.finEdit = null; UI.finCosts = null; UI.finCash = null; return renderPop(); } if (UI.reqEdit) { UI.reqEdit = null; return renderPop(); } if (UI.stockEdit) { UI.stockEdit = null; return renderPop(); } if (UI.retEdit) { UI.retEdit = null; return renderPop(); } if (UI.matEdit) { UI.matEdit = null; return renderPop(); } if (UI.leaveEdit) { UI.leaveEdit = null; return renderPop(); } UI.leavePerson = null; UI.itemEdit = null; UI.workPerson = null; if (UI.task) { UI.task = null; return renderPop(); } UI.open = null; UI.fopen = false; return renderPop();
     case 'filters': UI.fopen = true; return renderPop();
     case 'prod-open': UI.prodOpen = !UI.prodOpen; return renderPop();
     case 'prod-sub': UI.prod = v; UI.sub = b.dataset.sub; UI.prodOpen = false; return render();
@@ -2601,6 +2650,8 @@ document.addEventListener('click', async ev => {
     case 'fin-costs': { const vals = {}; D.types.forEach(t => { if (UI.fin.costs[t.id] != null) vals[t.id] = priceInput(UI.fin.costs[t.id]); }); if (UI.fin.settings.return_cost) vals.return = priceInput(UI.fin.settings.return_cost);
       UI.finCosts = { vals, err: '' }; return renderPop(); }
     case 'fin-costs-save': return saveCosts();
+    case 'fin-cash': { const C = finCash(); UI.finCash = { val: C ? priceInput(Math.round(C.cash * 100) / 100) : '', err: '' }; return renderPop(); }
+    case 'fin-cash-save': return saveCash();
     case 'stats-more': UI.statsMore = !UI.statsMore; return render();
     case 'person': UI.person = id || null; UI.showDone = false; render(); return window.scrollTo(0, 0);
     case 'show-done': UI.showDone = !UI.showDone; return render();
@@ -2831,6 +2882,7 @@ document.addEventListener('input', ev => {
     if (ev.target.id === 'rq-name') { UI.reqEdit.name = ev.target.value; return; }
     if (ev.target.id === 'rq-note') { UI.reqEdit.note = ev.target.value; return; }
   }
+  if (UI.finCash && ev.target.id === 'fin-cash') { UI.finCash.val = ev.target.value; return; }
   if (UI.finCosts && ev.target.dataset.cost) { UI.finCosts.vals[ev.target.dataset.cost] = ev.target.value; return; }
   if (UI.finEdit && /^fin-/.test(ev.target.id)) { const E = UI.finEdit, t = ev.target;
     if (E.err) { E.err = ''; const x = document.querySelector('#pop .err'); if (x) x.textContent = ''; }
