@@ -258,6 +258,10 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .fin-t td,.fin-t th{font-size:12.5px;padding-left:3px;padding-right:3px}
 .fin-t td.v,.fin-t td.z{white-space:nowrap}
 .fin-t td small{display:block;font-weight:500;color:var(--soft);font-size:11.5px}
+.block h2 .acc{appearance:none;flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;margin:-6px 0;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.block h2 .acc i{font-style:normal;font-size:20px;font-weight:500;color:var(--soft);min-width:20px;text-align:center}
+.block h2 .acc + .link{margin-left:12px}
+.block h2:has(.acc[aria-expanded=false]){margin-bottom:0}
 .fin-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .fin-nav b{font-size:16px}
 .fin-nav .fbtn{min-width:46px;font-size:18px}
@@ -1703,7 +1707,8 @@ function viewFinance() {
     return `<tr><td>${e(name)}<small>${r.n} бр. · ${e(eur(r.rev))}</small></td>${cell(mar)}${whole ? cell(real) : ''}</tr>`; }).join('');
   const months = [];
   for (let i = 5; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); months.push(finMonth(ym(d))); }
-  const nowKey = ym(new Date());
+  const nowKey = ym(new Date()), open = UI.finOpen || {};
+  const acc = (k, label) => `<button class="acc" data-act="fin-acc" data-v="${k}" aria-expanded="${!!open[k]}"><span>${label}</span><i>${open[k] ? '−' : '+'}</i></button>`;
   return `${head}
     <div class="top"><h1>Финанси</h1><button class="fbtn" data-act="fin-new">+ Разход</button></div>
     <div class="fin-nav"><button class="fbtn" data-act="fin-month" data-v="-1" aria-label="Предишен месец">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="fin-month" data-v="1" aria-label="Следващ месец" ${key >= nowKey ? 'disabled' : ''}>›</button></div>
@@ -1727,13 +1732,14 @@ function viewFinance() {
       ${row('road', 'Изпратени, невзети', road.length, sumPrice(road))}
       ${row('wait', 'Неизпратени', wait.length, sumPrice(wait))}
     </section>
-    <section class="block"><h2><span>Марж по продукти</span><button class="link" data-act="fin-costs">Материали</button></h2>
-      ${prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th>${whole ? '<th>Реален</th>' : ''}</tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
+    <section class="block"><h2>${acc('margin', 'Марж по продукти')}</h2>
+      ${!open.margin ? '' : '<button class="btn ghost wide" data-act="fin-costs" style="margin:10px 0 4px">Материали за 1 брой</button>'}
+      ${!open.margin ? '' : prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th>${whole ? '<th>Реален</th>' : ''}</tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
     </section>
-    <section class="block"><h2><span>По месеци</span></h2><div class="tbl-wrap"><table class="fin-t">
+    <section class="block"><h2>${acc('months', 'По месеци')}</h2>${!open.months ? '' : `<div class="tbl-wrap"><table class="fin-t">
       <thead><tr><th>Месец</th><th>Приходи</th><th>Разходи</th><th>Печалба</th></tr></thead>
       <tbody>${months.map(r => { const [yy, mm] = r.key.split('-').map(Number); return `<tr><td>${MONTHS[mm - 1]} ${String(yy).slice(2)}</td><td class="${r.income ? 'v' : 'z'}">${r.income ? e(eur(r.income)) : '·'}</td><td class="${r.spent ? 'v' : 'z'}">${r.spent ? e(eur(r.spent)) : '·'}</td><td class="${r.income || r.spent ? 'v' : 'z'} ${r.profit < 0 ? 'neg' : ''}">${r.income || r.spent ? e(eur(r.profit)) : '·'}</td></tr>`; }).join('')}</tbody>
-    </table></div></section>`;
+    </table></div>`}</section>`;
 }
 function finPopHtml() {
   let title, body, btn, act;
@@ -2575,6 +2581,7 @@ document.addEventListener('click', async ev => {
     case 'theme': setTheme(v); return render();
     case 'stats-period': UI.statsPeriod = v; return render();
     case 'fin-month': { const [yy, mm] = (UI.finMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k <= ym(new Date())) UI.finMonth = k; UI.finCat = null; return render(); }
+    case 'fin-acc': UI.finOpen = { ...(UI.finOpen || {}), [v]: !(UI.finOpen || {})[v] }; return render();
     case 'fin-cat': UI.finCat = UI.finCat === v ? null : v; return render();
     case 'fin-new': { const k = UI.finMonth || ym(new Date()), today = new Date(), t = `${ym(today)}-${String(today.getDate()).padStart(2, '0')}`;
       UI.finEdit = { id: null, amount: '', category: '', date: k === ym(today) ? t : `${k}-01`, note: '', brand: '', monthly: false, ended: null, err: '' }; return renderPop(); }

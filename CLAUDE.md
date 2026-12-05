@@ -138,6 +138,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
     - Печалба = Приходи − Разходи, with % of the income. "Очакват се" = sent, not taken and not sent (today's state).
     - "Марж по продукти": per product taken in the month, "След материали" (income − materials) and "Реален" (also minus its share of the month's indirect costs, spread by income). "Реален" is shown only for finished months (owner's choice, 5.12.2026): in the running month the whole month's costs meet a few days of income.
     - The owner starts using it for real on 1.1.2027; everything typed before that is a trial and is to be cleared before the start (on his word).
+    - "Марж по продукти" and "По месеци" are accordions, closed until tapped (`UI.finOpen`, owner's wish 5.12.2026).
     - "По месеци": the last 6 months. Sent orders with no courier data (BOX NOW, Speedy) are not counted as income.
 - **Sign-up:** needs the invite code, which is in `private.settings`. Never write the code anywhere.
 
