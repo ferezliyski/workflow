@@ -267,6 +267,8 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .block.st h2:has(.acc[aria-expanded=true]){margin:0 0 4px}
 .block.st h2:has(.acc[aria-expanded=false]){margin:0}
 .fin-add{display:flex;gap:6px}
+.fin-split .st-row:last-child{border-bottom:0}
+.fin-split .st-s.neg{color:var(--accent)}
 .fin-sub{margin:14px 0 0;font-size:12px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
 .fin-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .fin-nav b{font-size:16px}
@@ -427,7 +429,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261205-1926';
+const VERSION = '20261205-1951';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1668,8 +1670,10 @@ function statsMoreHtml(list) {
 // A hand-kept till: the owner types every income (money that really arrived, by where it came from) and every expense.
 // Nothing here is counted from the orders; they are shown only for comparison ("По поръчки", "Очакват се", the margin table).
 // An entry is an income when its category is one of FIN_IN (same table, no extra column).
-const FIN_CATS = ['Материали', 'Консумативи', 'Реклама', 'Заплати', 'Кредити', 'Куриер', 'Наем и сметки', 'Оборудване', 'Софтуер и такси', 'Данъци', 'Друго'];
-const FIN_IN = ['Еконт', 'Speedy', 'Stripe', 'Cash', 'Друг приход'];
+const FIN_CATS = ['Материали', 'Консумативи', 'Реклама', 'Заплати', 'Кредити', 'Куриер', 'Наем и сметки', 'Оборудване', 'Ремонт и обзавеждане', 'Софтуер и такси', 'Данъци', 'Друго'];
+const FIN_IN = ['Еконт', 'Speedy', 'Stripe', 'Cash', 'Друг приход', 'Взет заем'];
+// money for the future, not for running the work: shown apart, so the owner sees what the work itself leaves
+const FIN_INVEST = ['Оборудване', 'Ремонт и обзавеждане', 'Кредити'];
 const finIn = x => FIN_IN.includes(x.category);
 const FIN_MONTHS = ['Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни', 'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'];
 const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -1694,7 +1698,8 @@ function finMonth(key) {
   const all = UI.fin.expenses.filter(x => x.monthly ? x.spent_on.slice(0, 7) <= key && (!x.ended_on || x.ended_on.slice(0, 7) >= key) : x.spent_on.slice(0, 7) === key);
   const sum = l => l.reduce((t, x) => t + Number(x.amount), 0);
   const rows = all.filter(x => !finIn(x)), ins = all.filter(finIn), spent = sum(rows), income = sum(ins);
-  return { key, taken, back, rows, ins, income, spent, profit: income - spent };
+  const invest = sum(rows.filter(x => FIN_INVEST.includes(x.category))), loans = sum(ins.filter(x => x.category === 'Взет заем'));
+  return { key, taken, back, rows, ins, income, spent, profit: income - spent, invest, loans, work: income - loans - (spent - invest) };
 }
 function viewFinance() {
   const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button>`;
@@ -1733,6 +1738,11 @@ function viewFinance() {
       ${tile('Разходи', eur(M.spent), '')}
       ${tile('Печалба', eur(M.profit), M.income > 0 ? `${Math.round(M.profit / M.income * 100)}% от приходите` : '', M.profit < 0 ? 'neg' : 'pos')}
     </div>
+    <section class="block st fin-split">
+      <div class="st-row ${M.work < 0 ? 'gone' : 'taken'}"><span class="st-l">От работата</span><span class="st-n"></span><b class="st-s ${M.work < 0 ? 'neg' : ''}">${e(eur(M.work))}</b></div>
+      <div class="st-row road"><span class="st-l">Инвестиции и кредити</span><span class="st-n"></span><b class="st-s">${e(eur(M.invest))}</b></div>
+      ${M.loans ? `<div class="st-row"><span class="st-l">Взети заеми</span><span class="st-n"></span><b class="st-s">${e(eur(M.loans))}</b></div>` : ''}
+    </section>
     <section class="block st"><h2>${acc('income', 'Приходи')}</h2>${!open.income ? '' : `
       ${catsHtml(inCats)}
       ${inCats.length ? '' : '<p class="empty" style="padding:10px 0">Няма приходи за месеца.</p>'}

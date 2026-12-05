@@ -49,6 +49,8 @@ with sync_playwright() as p:
         print('  expense form:', page.locator('#pop .who').inner_text(), page.locator('#pop .chips').first.locator('.chip').all_inner_texts())
         page.fill('#fin-amount', '12,50'); page.click('#pop .chip:has-text("Материали")'); page.fill('#fin-note', 'Пликове'); page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
         print('  after expense 12,50 (47,50 / 203,00):', tiles()[1:])
+        page.click('[data-act=fin-new][data-v=out]'); page.wait_for_timeout(200); page.fill('#fin-amount', '100'); page.click('#pop .chip:has-text("Кредити")'); page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
+        print('  split (work 250,50 - 47,50 = 203,00; invest 100):', [t.replace('\n', ' | ') for t in page.locator('.fin-split .st-row').all_inner_texts()], '| profit:', tiles()[2])
         print('  expense rows:', rows('spent'))
         # the cost per piece changes only the margin table
         page.click('[data-act=fin-costs]'); page.wait_for_timeout(200); page.fill('#fc-t0', '20'); page.click('[data-act=fin-costs-save]'); page.wait_for_timeout(400)
