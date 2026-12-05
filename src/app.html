@@ -315,6 +315,14 @@ button.st-row{appearance:none;width:100%;background:none;border:0;border-bottom:
 .toast button{appearance:none;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:var(--bg);color:var(--ink);font-weight:800}
 .row1{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
 .num{font-weight:800;color:var(--soft);font-variant-numeric:tabular-nums}
+.num.age{white-space:nowrap}
+.num.age{opacity:1}
+.num.a0{color:#6EA6FF}.num.a1{color:#4CC174}.num.a2{color:#F2C230}.num.a3{color:#FF6B70}
+:root[data-theme="dark"] .num.a0{color:#1E5FC2}
+:root[data-theme="dark"] .num.a1{color:#1F8A47}
+:root[data-theme="dark"] .num.a2{color:#B07F00}
+:root[data-theme="dark"] .num.a3{color:#CB2B32}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .num.a0{color:#1E5FC2}:root:not([data-theme="light"]) .num.a1{color:#1F8A47}:root:not([data-theme="light"]) .num.a2{color:#B07F00}:root:not([data-theme="light"]) .num.a3{color:#CB2B32}}
 .who{font-weight:800;font-size:15px}
 .src{font-size:13px;color:var(--soft)}
 .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -596,6 +604,9 @@ const sofiaDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia
 // a state that belongs to another waybill number (the number was changed by hand) is not shown; the hourly check replaces it
 const shipOf = o => { const s = o.shipment; return s && s.state && (!s.tracking || !o.tracking || String(o.tracking).includes(s.tracking)) ? s : null; };
 // day 1 is the calendar day (Europe/Sofia) on which the state began, the same count as in the shop
+// how long the order has been with us, in Sofia days: today blue, yesterday green, the day after yellow, then red; a sent order shows its date
+const ageDays = o => Math.max(0, Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(new Date(o.created_at)))) / 864e5));
+const ageHtml = o => { if (o.waybill_at) return `<span class="num">${e(day(o.created_at))}</span>`; const n = ageDays(o); return `<span class="num age a${Math.min(n, 3)}">${n ? n + ' д' : 'днес'}</span>`; };
 const shipDays = o => { const s = shipOf(o), t = s && s.since ? new Date(s.since) : null; return !t || isNaN(t) ? 0 : Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(t))) / 864e5) + 1; };
 const shipLate = o => { const s = shipOf(o); return !!s && s.state === 'waiting' && shipDays(o) >= SHIP_LATE; };
 const shipCls = o => { const st = shipOf(o).state; return st === 'delivered' ? 'paid' : shipLate(o) || ['failed', 'returning', 'returned', 'problem'].includes(st) ? 'urgent' : ''; };
@@ -736,7 +747,7 @@ function cardHtml(o) {
     ((o.address || o.phone || o.price != null) ? `<p class="ship">${e([shipName(o), o.phone, o.address, money(o.price) && (o.paid || o.paid_manual ? 'Платена ' : 'НП ') + money(codOf(o))].filter(Boolean).join(' · '))}</p>` : '');
   return `<article class="card ${o.urgent ? 'urgent' : ''}" data-act="open" data-id="${o.id}" role="button" tabindex="0" aria-label="Поръчка ${o.num}, подробности">
     <div class="card-top">
-      <div class="row1 ${thumbsOf(o).length ? 'has-thumb' : ''}"><span class="num">#${o.num}</span><span class="who">${e(o.customer || 'Без име')}${star(o)}</span><span class="src">${e(src)}</span>${thumbsOf(o).length ? `<button class="thumb-btn" data-act="thumbs" data-id="${o.id}" aria-label="Снимка на продукта">🖼</button>` : ''}</div>
+      <div class="row1 ${thumbsOf(o).length ? 'has-thumb' : ''}">${ageHtml(o)}<span class="who">${e(o.customer || 'Без име')}${star(o)}</span><span class="src">${e(src)}</span>${thumbsOf(o).length ? `<button class="thumb-btn" data-act="thumbs" data-id="${o.id}" aria-label="Снимка на продукта">🖼</button>` : ''}</div>
       ${badges ? `<div class="badges">${badges}</div>` : ''}
     </div>
     ${rows}${orderRow ? `<div class="prod">${orderRow}</div>` : ''}
@@ -981,9 +992,9 @@ function renderPop() {
   lockPage();
   const prev = box.querySelector('.pop-in');
   const keepY = prev ? prev.scrollTop : 0;
-  const src = [o.brand, o.channel, o.account].filter(Boolean).join(' · ') + (o.shop_name ? ' ' + o.shop_name : '');
+  const src = [o.brand, o.channel, o.account].filter(Boolean).join(' · ') + (o.shop_name ? ' ' + o.shop_name : '') + ' · ' + day(o.created_at);
   box.innerHTML = `<div class="pop" data-act="close-pop"><div class="pop-in" role="dialog" aria-modal="true" aria-label="Поръчка ${o.num}">
-    <div class="pop-head"><div class="row1"><span class="num">#${o.num}</span><span class="who">${e(o.customer || 'Без име')}${star(o)}</span><span class="src">${e(src)}</span></div>
+    <div class="pop-head"><div class="row1">${ageHtml(o)}<span class="who">${e(o.customer || 'Без име')}${star(o)}</span><span class="src">${e(src)}</span></div>
       <button class="pop-x" data-act="close-pop" data-x="1">Затвори</button></div>
     ${bodyHtml(o)}
   </div></div>`;
