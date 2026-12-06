@@ -74,7 +74,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - "Custom task": a product name typed by hand, with the stages picked by hand.
 - **T-shirts and hoodies:**
   - Oversize Slash XS–2XL (Slash and Meivi oversize are different products).
-  - Oversize Meivi XS–2XL.
+  - Oversize Meivi XS–3XL (3XL added 6.12.2026; sizes live only in `product_types.sizes`).
   - Мъжка/Дамска Meivi S–3XL.
   - Худи XS–3XL.
   - Colours black and white for now. T-shirt variants are grouped in the filters.
