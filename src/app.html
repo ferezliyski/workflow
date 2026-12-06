@@ -106,6 +106,11 @@ label.lbl,.lbl{display:block;margin:14px 0 6px;font-size:13px;font-weight:700;co
 .copy.req-b{color:#fff;border-color:transparent;font-weight:700}
 .copy.req-b.buy{background:var(--accent)}
 .copy.req-b.got{background:var(--next)}
+.block h2 .acc small{display:block;margin-top:2px;font-size:12.5px;font-weight:600;color:var(--soft)}
+.shelf{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 2px 12px;font-size:13px;font-weight:700;color:var(--soft)}
+.shelf b{font-size:17px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.price-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 12px}
+.price-row b{font-size:14px;font-variant-numeric:tabular-nums}
 .grp-acts{margin:12px 0 10px;flex-wrap:wrap}
 .grp-acts .btn{flex:1 1 auto}
 .block.grp .tbl-wrap{margin-bottom:10px}
@@ -515,10 +520,12 @@ function realApi() {
     async loadReturns() { return ok(await sb.from('returns').select('*').or(`used_at.is.null,used_at.gte.${new Date(Date.now() - 30 * 864e5).toISOString()}`).order('created_at')); },
     // requests for materials: the open ones and the ones done in the last 14 days (the database shows a member only their own)
     async loadRequests() { return ok(await sb.from('material_requests').select('*').or(`done_at.is.null,done_at.gte.${new Date(Date.now() - 14 * 864e5).toISOString()}`).order('created_at')); },
-    async loadMaterials() {
+    async loadMaterials(admin) {
       const [lv, od] = await Promise.all([sb.from('material_levels').select('*').order('sort').order('name'), sb.from('stock_order').select('*')]);
-      return { list: ok(lv), moves: [], order: Object.fromEntries(ok(od).map(r => [r.key, r.pos])) };
+      const pr = admin ? ok(await sb.from('stock_prices').select('*')) : [];   // the database gives the prices only to the owner
+      return { list: ok(lv), moves: [], order: Object.fromEntries(ok(od).map(r => [r.key, r.pos])), prices: Object.fromEntries(pr.filter(r => r.price != null).map(r => [r.key, Number(r.price)])) };
     },
+    async savePrices(rows) { ok(await sb.from('stock_prices').upsert(rows)); },
     async saveStockOrder(rows) { ok(await sb.from('stock_order').upsert(rows)); return;
     },
     async addMaterialMoves(rows) { ok(await sb.from('material_moves').insert(rows)); },
@@ -1329,6 +1336,13 @@ const matGrp = m => MAT_GROUPS.includes(m.grp) ? m.grp : 'Опаковки';
 const matOrdered = m => !m.per_qty ? 0 : D.orders.filter(o => !o.waybill_at && !o.cancelled_at).reduce((n, o) => n + itemsOf(o).reduce((k, it) => {
   const t = typeOfItem(it); if (!t || t.id !== m.per_type) return k;
   const st = stagesOf(it).find(x => x.stage_key === m.per_stage); return st && !st.done_at ? k + m.per_qty * (it.qty || 1) : k; }, 0), 0);
+// What the stock is worth (owner only): the buying price of one unit, in whatever it is counted (piece, box, sheet).
+// UI.mat.prices: 'm:<material id>' or 't:<clothes model id>:<size>' → price. Shown, and one row in "Финанси"; used in no other sum.
+const stockPrice = key => UI.mat && UI.mat.prices ? UI.mat.prices[key] : null;
+const teeValue = t => (D.stock || []).filter(r => r.product_type_id === t.id && r.qty > 0).reduce((a, r) => a + r.qty * (stockPrice(`t:${t.id}:${r.size}`) || 0), 0);
+const matValue = m => m.qty > 0 ? m.qty * (stockPrice('m:' + m.id) || 0) : 0;
+const groupValue = g => g === 'Дрехи' ? D.types.filter(t => t.is_tshirt).reduce((a, t) => a + teeValue(t), 0) : (UI.mat && UI.mat.list ? UI.mat.list : []).filter(m => matGrp(m) === g).reduce((a, m) => a + matValue(m), 0);
+const shelfValue = () => STOCK_GROUPS.reduce((a, g) => a + groupValue(g), 0);
 // The team's own order of the stock page (table stock_order): 'g:<group>' and 't:<clothes model id>' → position; materials keep theirs in materials.sort.
 const STOCK_GROUPS = ['Дрехи'].concat(MAT_GROUPS);
 const stockPos = (key, i) => { const o = UI.mat && UI.mat.order ? UI.mat.order[key] : null; return o == null ? 1000 + i : o; };
@@ -1360,6 +1374,7 @@ function storeHead(mode, right) {
     <div class="seg">${chip('stock', 'Наличности')}${chip('returns', `Returns (${(D.returns || []).filter(r => !r.used_at).length})`)}</div>`;
 }
 function viewStock() {
+  const admin = isAdmin();
   if (UI.stockSort && UI.mat && UI.mat.list) return viewStockSort();
   const tees = stockTees();
   const ordered = {};
@@ -1377,9 +1392,10 @@ function viewStock() {
     const on = !!(UI.stockOpen || {})[t.id];
     total += have;
     return `<button class="sub-acc" data-act="stock-acc" data-v="${t.id}" aria-expanded="${on}"><span>${e(t.name)} · ${have} бр.</span><i>${on ? '−' : '+'}</i></button>${!on ? '' : `
-      <div class="tbl-wrap"><table class="stock"><thead><tr><th><button class="inv" data-act="stock-open" data-v="count" data-id="${t.id}">Инвентаризация</button></th>${t.sizes.map(sz => `<th>${e(sz)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`}`;
+      <div class="tbl-wrap"><table class="stock"><thead><tr><th><button class="inv" data-act="stock-open" data-v="count" data-id="${t.id}">Инвентаризация</button></th>${t.sizes.map(sz => `<th>${e(sz)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${admin && UI.mat && UI.mat.list ? `<div class="price-row"><button class="inv" data-act="price-open" data-id="${t.id}">Цени</button><b>${e(money(teeValue(t)) || '0,00 €')}</b></div>` : ''}`}`;
   }).join('');
   const G = UI.stockGrp || {}, M = UI.mat && UI.mat.list ? UI.mat.list : null;
+  const worth = g => admin && M ? `<small>${e(money(groupValue(g)) || '0,00 €')}</small>` : '';
   const grp = (name, label, body) => `<section class="block grp"><h2><button class="acc" data-act="stock-grp" data-v="${e(name)}" aria-expanded="${!!G[name]}"><span>${label}</span><i>${G[name] ? '−' : '+'}</i></button></h2>${G[name] ? body() : ''}</section>`;
   const matRow = m => {
     const cls = v => v <= 0 ? 'neg' : v < m.low ? 'low' : '';
@@ -1387,11 +1403,12 @@ function viewStock() {
     const o = matOrdered(m), cell = (l, v, c) => `<span><small>${l}</small><b class="${c}">${v}</b></span>`;
     return `<button class="mat-row auto" data-act="mat-edit" data-id="${m.id}"><span><b>${e(m.name)}</b></span><span class="mat-3">${cell('Налични', m.qty, '')}${cell('Поръчани', o, '')}${cell('След', m.qty - o, 'mat-q ' + cls(m.qty - o))}</span></button>`; };
   const matGroup = g => { const l = M ? M.filter(m => matGrp(m) === g) : [];
-    return grp(g, `${e(g)}${M ? ` (${l.length})` : ''}`, () => !M ? `<p class="empty" style="padding:10px 0">${UI.mat && UI.mat.err ? e(UI.mat.err) : 'Зареждам…'}</p>` : `
+    return grp(g, `${e(g)}${M ? ` (${l.length})` : ''}${worth(g)}`, () => !M ? `<p class="empty" style="padding:10px 0">${UI.mat && UI.mat.err ? e(UI.mat.err) : 'Зареждам…'}</p>` : `
       <div class="actions grp-acts"><button class="btn ghost" data-act="mat-new" data-v="${e(g)}">+ Материал</button>${l.length ? `<button class="btn" data-act="mat-open" data-v="load" data-g="${e(g)}">Зареждане</button><button class="btn ghost" data-act="mat-open" data-v="count" data-g="${e(g)}">Инвентаризация</button>` : ''}</div>
       ${l.map(matRow).join('')}`); };
-  const clothes = () => grp('Дрехи', `Дрехи · ${total} бр.`, () => `<div class="actions grp-acts"><button class="btn" data-act="stock-open" data-v="load">Зареждане</button><button class="btn ghost" data-act="stock-open" data-v="scrap">Брак</button></div>${blocks}`);
+  const clothes = () => grp('Дрехи', `Дрехи · ${total} бр.${worth('Дрехи')}`, () => `<div class="actions grp-acts"><button class="btn" data-act="stock-open" data-v="load">Зареждане</button><button class="btn ghost" data-act="stock-open" data-v="scrap">Брак</button></div>${blocks}`);
   return `${storeHead('stock', `<span class="top-btns">${M ? '<button class="fbtn" data-act="stock-sort">Подреди</button>' : ''}<button class="fbtn" data-act="req-open">Заявка</button></span>`)}${requestsHtml(isAdmin())}
+    ${admin && M ? `<div class="shelf"><span>На рафта</span><b>${e(money(shelfValue()) || '0,00 €')}</b></div>` : ''}
     ${stockGroups().map(g => g === 'Дрехи' ? clothes() : matGroup(g)).join('')}`;
 }
 function viewReturns() {
@@ -1450,7 +1467,11 @@ function matPopHtml() {
     title = E.id ? 'Материал' : 'Нов материал'; btn = 'Запази';
     body = `<label class="lbl" for="mat-name">Име</label><input class="field" id="mat-name" value="${e(E.name)}" autocomplete="off">
       <label class="lbl" for="mat-low">Предупреждение под (бр.)</label><input class="field" id="mat-low" inputmode="numeric" value="${e(E.low)}" autocomplete="off">
+      ${isAdmin() ? `<label class="lbl" for="mat-price">Цена за 1 (€)</label><input class="field" id="mat-price" inputmode="decimal" value="${e(E.price || '')}" autocomplete="off">` : ''}
       ${E.id ? `<div class="actions"><button class="btn danger" data-act="mat-del">${UI.armed === 'mat:' + E.id ? 'Натисни пак, за да изтриеш' : 'Изтрий материала'}</button></div>` : ''}`;
+  } else if (E.mode === 'prices') {
+    const t = D.types.find(x => x.id === E.typeId); title = 'Цени · ' + t.name; btn = 'Запази';
+    body = t.sizes.map(sz => `<div class="mat-in"><label for="pz-${e(sz)}">${e(sz)}</label><input class="field" id="pz-${e(sz)}" data-mat="${e(sz)}" inputmode="decimal" value="${e(E.vals[sz] != null ? E.vals[sz] : '')}" autocomplete="off"></div>`).join('');
   } else {
     title = E.mode === 'load' ? 'Зареждане' : 'Инвентаризация'; btn = E.mode === 'load' ? 'Добави към наличностите' : 'Запази наличностите';
     body = M.list.filter(m => matGrp(m) === E.grp).map(m => `<div class="mat-in"><label for="mi-${m.id}">${e(m.name)}</label><input class="field" id="mi-${m.id}" data-mat="${m.id}" inputmode="numeric" value="${e(E.vals[m.id] != null ? E.vals[m.id] : '')}" autocomplete="off"></div>`).join('');
@@ -1461,7 +1482,7 @@ function matPopHtml() {
   </div></div>`;
 }
 async function loadMaterials() {
-  try { UI.mat = await api.loadMaterials(); UI.mat.list.sort((a, b) => a.sort - b.sort || (a.name < b.name ? -1 : 1)); } catch (x) { UI.mat = { err: 'Не успях да заредя. Провери интернета.' }; }
+  try { UI.mat = await api.loadMaterials(isAdmin()); UI.mat.list.sort((a, b) => a.sort - b.sort || (a.name < b.name ? -1 : 1)); } catch (x) { UI.mat = { err: 'Не успях да заредя. Провери интернета.' }; }
   if (UI.tab === 'stock' || UI.tab === 'materials' || UI.tab === 'missing') render();
 }
 async function saveMaterial() {
@@ -1473,9 +1494,20 @@ async function saveMaterial() {
       if (!name) { E.err = 'Напиши име.'; return renderPop(); }
       if (Number.isNaN(low)) { E.err = 'Пиши само цели числа.'; return renderPop(); }
       E.busy = true; renderPop();
+      const pr = String(E.price || '').trim() === '' ? null : numIn(E.price);
+      if (isAdmin() && pr != null && !(pr >= 0)) { E.busy = false; E.err = 'Пиши само числа.'; return renderPop(); }
+      const mid = E.id || (crypto.randomUUID ? crypto.randomUUID() : null);
       if (E.id) await api.update('materials', E.id, { name, low });
-      else await api.insert('materials', { name, low, sort: M.list.length + 1, grp: E.grp || 'Опаковки' });
+      else await api.insert('materials', Object.assign({ name, low, sort: M.list.length + 1, grp: E.grp || 'Опаковки' }, mid ? { id: mid } : {}));
+      if (isAdmin() && mid && (pr != null || stockPrice('m:' + mid) != null)) await api.savePrices([{ key: 'm:' + mid, price: pr == null ? null : Math.round(pr * 100) / 100 }]);
       toast(E.id ? 'Запазено' : 'Материалът е добавен');
+    } else if (E.mode === 'prices') {
+      const t = D.types.find(x => x.id === E.typeId), rows = [];
+      for (const sz of t.sizes) { const raw = String(E.vals[sz] == null ? '' : E.vals[sz]).trim(), n = raw === '' ? null : numIn(raw);
+        if (n != null && !(n >= 0)) { E.err = 'Пиши само числа.'; return renderPop(); }
+        rows.push({ key: `t:${t.id}:${sz}`, price: n == null ? null : Math.round(n * 100) / 100 }); }
+      E.busy = true; renderPop();
+      await api.savePrices(rows); toast('Запазено');
     } else {
       const rows = [];
       for (const m of M.list.filter(x => matGrp(x) === E.grp)) {
@@ -1744,6 +1776,7 @@ async function loadFinance() {
     const r = await api.loadFinance();
     UI.fin = { expenses: r.expenses, costs: Object.fromEntries(r.costs.map(c => [c.product_type_id, Number(c.cost)])), settings: Object.fromEntries(r.settings.map(x => [x.key, x.value])), debts: r.debts || [] };
   } catch (x) { UI.fin = { err: 'Не успях да заредя. Провери интернета.' }; }
+  if (!UI.mat || !UI.mat.list) await loadMaterials();   // for "Стока на рафта"
   if (UI.tab === 'finance') render();
 }
 const finDate = h => h.ship_at || (h.shipment && h.shipment.since) || h.waybill_at || h.created_at;
@@ -1836,6 +1869,7 @@ function viewFinance() {
       <div class="st-row ${M.work < 0 ? 'gone' : 'taken'}"><span class="st-l">От работата</span><span class="st-n"></span><b class="st-s ${M.work < 0 ? 'neg' : ''}">${e(eur(M.work))}</b></div>
       <div class="st-row road"><span class="st-l">Инвестиции и кредити</span><span class="st-n"></span><b class="st-s">${e(eur(M.invest))}</b></div>
       <div class="st-row own"><span class="st-l">Лични</span><span class="st-n"></span><b class="st-s">${e(eur(M.own))}</b></div>
+      ${key === nowKey && UI.mat && UI.mat.list ? `<div class="st-row"><span class="st-l">Стока на рафта</span><span class="st-n"></span><b class="st-s">${e(eur(shelfValue()))}</b></div>` : ''}
       ${M.loans ? `<div class="st-row"><span class="st-l">Взети заеми</span><span class="st-n"></span><b class="st-s">${e(eur(M.loans))}</b></div>` : ''}
     </section>
     <section class="block st"><h2>${acc('debts', `Дългове · ${eur(debts.reduce((t, r) => t + r.left, 0))}`)}</h2>${!open.debts ? '' : `
@@ -2942,7 +2976,8 @@ document.addEventListener('click', async ev => {
     case 'nosize': UI.noSize = !!v; if (v) { UI.photoList = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
     case 'photo-list': UI.photoList = !!v; if (v) { UI.noSize = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
     case 'mat-new': UI.matEdit = { mode: 'item', id: null, grp: v, name: '', low: '', err: '' }; return renderPop();
-    case 'mat-edit': { const m = UI.mat.list.find(x => x.id === id); if (!m) return; UI.matEdit = { mode: 'item', id, name: m.name, low: m.low ? String(m.low) : '', err: '' }; return renderPop(); }
+    case 'mat-edit': { const m = UI.mat.list.find(x => x.id === id); if (!m) return; const pr = stockPrice('m:' + id); UI.matEdit = { mode: 'item', id, name: m.name, low: m.low ? String(m.low) : '', price: pr != null ? priceInput(pr) : '', err: '' }; return renderPop(); }
+    case 'price-open': { const t = D.types.find(x => x.id === id); if (!t || !isAdmin()) return; const vals = {}; t.sizes.forEach(sz => { const pr = stockPrice(`t:${t.id}:${sz}`); if (pr != null) vals[sz] = priceInput(pr); }); UI.matEdit = { mode: 'prices', typeId: id, vals, err: '' }; return renderPop(); }
     case 'mat-open': { const vals = {}, g = b.dataset.g; if (v === 'count') UI.mat.list.filter(m => matGrp(m) === g).forEach(m => { vals[m.id] = String(m.qty); }); UI.matEdit = { mode: v, grp: g, vals, err: '' }; return renderPop(); }
     case 'mat-save': return saveMaterial();
     case 'mat-del': {
@@ -3043,6 +3078,7 @@ document.addEventListener('input', ev => {
   if (UI.matEdit) {
     if (ev.target.dataset.mat) { UI.matEdit.vals[ev.target.dataset.mat] = ev.target.value; return; }
     if (ev.target.id === 'mat-name') { UI.matEdit.name = ev.target.value; return; }
+    if (ev.target.id === 'mat-price') { UI.matEdit.price = ev.target.value; return; }
     if (ev.target.id === 'mat-low') { UI.matEdit.low = ev.target.value; return; }
   }
   if (ev.target.dataset.stock != null && UI.stockEdit) { UI.stockEdit.vals[ev.target.dataset.stock] = ev.target.value; return; }
