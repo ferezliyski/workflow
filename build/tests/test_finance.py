@@ -55,7 +55,6 @@ with sync_playwright() as p:
         # the cost per piece changes only the margin table
         page.click('[data-act=fin-costs]'); page.wait_for_timeout(200); page.fill('#fc-t0', '20'); page.click('[data-act=fin-costs-save]'); page.wait_for_timeout(400)
         print('  after cost 20/pc, tiles unchanged:', tiles()[1:], '| margin:', page.locator('section:has([data-v=margin]) tbody tr').all_inner_texts())
-        for k in ('due',): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
         print('  months:', page.locator('section:has([data-v=months]) tbody tr').all_inner_texts()[-2:])
         page.screenshot(path=SHOTS + f'finance-{width}.png', full_page=True)
         # cash: typed once, then moved by what is typed after it

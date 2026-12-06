@@ -444,7 +444,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261206-1027';
+const VERSION = '20261206-1041';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1684,7 +1684,7 @@ function statsMoreHtml(list) {
 /* ---------- finance (owner only) ---------- */
 // Cash view: income = orders the customers took in the month (by the courier's date); expenses = what the owner typed in.
 // A hand-kept till: the owner types every income (money that really arrived, by where it came from) and every expense.
-// Nothing here is counted from the orders; they are shown only for comparison ("По поръчки", "Очакват се", the margin table).
+// Nothing here is counted from the orders; they are shown only for comparison ("По поръчки", the two rows in the profit tile, the margin table).
 // An entry is an income when its category is one of FIN_IN (same table, no extra column).
 const FIN_CATS = ['Материали', 'Консумативи', 'Реклама', 'Заплати', 'Кредити', 'Куриер', 'Наем и сметки', 'Оборудване', 'Ремонт и обзавеждане', 'Софтуер и такси', 'Данъци', 'Друго'];
 const FIN_IN = ['Еконт', 'Speedy', 'Stripe', 'Cash', 'Друг приход', 'Взет заем'];
@@ -1811,10 +1811,6 @@ function viewFinance() {
     <section class="block st"><h2>${acc('spent', 'Разходи')}</h2>${!open.spent ? '' : `
       ${catHtml}
       ${cats.length ? '' : '<p class="empty" style="padding:10px 0">Няма разходи за месеца.</p>'}
-    `}</section>
-    <section class="block st"><h2>${acc('due', 'Очакват се')}</h2>${!open.due ? '' : `
-      ${row('road', 'Изпратени, невзети', road.length, sumPrice(road))}
-      ${row('wait', 'Неизпратени', wait.length, sumPrice(wait))}
     `}</section>
     <section class="block"><h2>${acc('margin', 'Марж по продукти')}</h2>
       ${!open.margin ? '' : '<button class="btn ghost wide" data-act="fin-costs" style="margin:10px 0 4px">Материали за 1 брой</button>'}
