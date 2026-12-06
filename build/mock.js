@@ -58,7 +58,7 @@
       return [...out.values()];
     },
     async loadStock() { return levels(); },
-    async loadMaterials() { return { list: db.materials.map(x => ({ id: x.id, name: x.name, low: x.low || 0, sort: x.sort, qty: db.material_moves.filter(y => y.material_id === x.id).reduce((a, y) => a + y.delta, 0) })), moves: db.material_moves.slice().reverse().slice(0, 15).map(x => ({ ...x })) }; },
+    async loadMaterials() { return { list: db.materials.map(x => ({ id: x.id, name: x.name, low: x.low || 0, sort: x.sort, grp: x.grp || 'Опаковки', per_type: x.per_type || null, per_stage: x.per_stage || '', per_qty: x.per_qty || 0, qty: db.material_moves.filter(y => y.material_id === x.id).reduce((a, y) => a + y.delta, 0) })), moves: db.material_moves.slice().reverse().slice(0, 15).map(x => ({ ...x })) }; },
     async loadFinance() { if (!db.members.find(x => x.user_id === user.id).is_admin) return { expenses: [], costs: [], settings: [], debts: [] };
       return { expenses: db.expenses.map(x => ({ ...x })).sort((a, b) => a.spent_on < b.spent_on ? 1 : -1), costs: db.finance_costs.map(x => ({ ...x })), settings: db.finance_settings.map(x => ({ ...x })), debts: db.debts.map(x => ({ ...x })) }; },
     async addMaterialMoves(rows) { rows.forEach(r => db.material_moves.push({ id: ++mv, created_at: now(), ...r })); },
@@ -99,6 +99,12 @@
           const loaded = db.stock_moves.some(m => m.product_type_id === it.product_type_id && m.kind === 'load');
           const delta = row.done_at ? -it.qty : taken;
           if (delta) db.stock_moves.push({ id: ++mv, product_type_id: it.product_type_id, size: it.size, color: it.color, delta, kind: 'press', item_id: it.id, created_at: now() }); } }
+      // like the database trigger: a material with a recipe goes out when that stage of its product is done, and comes back when it is undone
+      if (t === 'item_stages' && !!wasDone !== !!row.done_at) { const it = db.items.find(x => x.id === row.item_id);
+        if (it) db.materials.filter(m => m.per_qty > 0 && m.per_type === it.product_type_id && m.per_stage === row.stage_key).forEach(m => {
+          const taken = -db.material_moves.filter(y => y.item_id === it.id && y.material_id === m.id && y.kind === 'use').reduce((x, y) => x + y.delta, 0);
+          const delta = row.done_at ? -m.per_qty * (it.qty || 1) : taken;
+          if (delta) db.material_moves.push({ id: ++mv, material_id: m.id, delta, kind: 'use', item_id: it.id, created_at: now() }); }); }
       if (t === 'tasks') { row.updated_at = now(); if (rt && !window.__silent) setTimeout(() => rt.tasks({ eventType: 'UPDATE', new: { ...row } }), 30); }
       const oid = orderOf(t, row); if (oid) touch(oid, window.__silent);
       if (['options', 'product_types'].includes(t) && rt && !window.__silent) setTimeout(() => rt.config({}), 30);

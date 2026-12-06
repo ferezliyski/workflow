@@ -96,6 +96,7 @@ This file continues the work from an earlier chat with Claude. Read it together 
 28. **1–4.12** (see CLAUDE.md for each): sets in the design list, "Поръчано → Получено" for material requests, product row in "Поръчки", "Звънях" + "Задържани", auto-complete from the Meivi shop, parcel state from the shop and from Econt, picture icon, new statistics, nightly backups.
 29. **4.12, "Финанси"**: owner-only page in the Profile: income from taken parcels, typed expenses, profit, margin per product, last 6 months.
 30. **5.12, "Дългове" in "Финанси"**: a list of what is still owed, with the total and the instalments per month; an expense in "Кредити" with "Към кого" lowers the debt.
+31. **6.12, the stock on two levels**: "Наличности" = groups (Дрехи, Книги и албуми, Плексиглас и МДФ, Филаменти, Опаковки); the "Материали" part went into them; magnets go out by themselves at "Сглобяване" of a мини албум. Also in "Финанси": "+ Лични", "Каса", the two waiting sums in the profit tile.
 
 ## Still to do (in the owner's order)
 

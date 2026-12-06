@@ -19,12 +19,12 @@ def start(p, as_user, theme='dark'):
 with sync_playwright() as p:
     # ---- a member asks ----
     b, page, errs = start(p, 'u2')
-    rows = lambda: [t.replace('\n', ' | ') for t in page.locator('main .block:has([data-act^=req-]) .miss-row, main .block:not(:has(.mat-row)):not(:has([data-act=mat-undo])) .miss-row').all_inner_texts()]
+    rows = lambda: [t.replace('\n', ' | ') for t in page.locator('main .block:has([data-act^=req-]) .miss-row, main .block:not(.grp) .miss-row').all_inner_texts()]
     locked = lambda: page.evaluate("document.body.style.position === 'fixed'")
     page.click('.bar .tab:has-text("Профил")'); page.wait_for_timeout(200)
     print('1 member profile buttons:', page.locator('main .btn').all_inner_texts())
-    page.click('.bar .tab:has-text("Склад")'); page.wait_for_timeout(300); page.click('.seg .chip:has-text("Материали")'); page.wait_for_timeout(400)
-    print('  Склад → Материали, top buttons:', page.locator('.top .fbtn').all_inner_texts(), '| requests shown:', rows())
+    page.click('.bar .tab:has-text("Склад")'); page.wait_for_timeout(300); page.wait_for_timeout(400)
+    print('  Склад (the requests are on the first page), top buttons:', page.locator('.top .fbtn').all_inner_texts(), '| requests shown:', rows())
     page.click('[data-act=req-open]'); page.wait_for_timeout(200)
     print('  form:', page.locator('.pop-in').get_attribute('aria-label'), '| labels:', page.locator('.pop-in .lbl').all_inner_texts(), '| page locked:', locked())
     page.screenshot(path=SHOTS + 'req-form.png')
@@ -45,7 +45,7 @@ with sync_playwright() as p:
 
     # ---- the owner ----
     b, page, errs = start(p, 'u1', 'light')
-    rows = lambda: [t.replace('\n', ' | ') for t in page.locator('main .block:has([data-act^=req-]) .miss-row, main .block:not(:has(.mat-row)):not(:has([data-act=mat-undo])) .miss-row').all_inner_texts()]
+    rows = lambda: [t.replace('\n', ' | ') for t in page.locator('main .block:has([data-act^=req-]) .miss-row, main .block:not(.grp) .miss-row').all_inner_texts()]
     page.evaluate("""() => { const r = { id: 'r1', name: 'Целофанови пликове 30×40', note: 'Свършват, има около 20', created_by: 'u2', created_at: new Date().toISOString(), done_at: null, done_by: null };
       __db.material_requests.push(r); __rt.requests({ eventType: 'INSERT', new: { ...r } }); }"""); page.wait_for_timeout(700)
     print('2 notice for the owner:', page.inner_text('#notice').replace('\n', ' | '))
