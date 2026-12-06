@@ -102,6 +102,10 @@ label.lbl,.lbl{display:block;margin:14px 0 6px;font-size:13px;font-weight:700;co
 .dragging{position:relative;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.22);border-radius:10px}
 .srt-row.dragging{border-top-color:transparent}
 .drag-on,.drag-on body{overscroll-behavior:none}
+.block.reqs{border:2px dashed var(--photo)}
+.copy.req-b{color:#fff;border-color:transparent;font-weight:700}
+.copy.req-b.buy{background:var(--accent)}
+.copy.req-b.got{background:var(--next)}
 .grp-acts{margin:12px 0 10px;flex-wrap:wrap}
 .grp-acts .btn{flex:1 1 auto}
 .block.grp .tbl-wrap{margin-bottom:10px}
@@ -465,7 +469,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261206-1122';
+const VERSION = '20261206-1129';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1445,9 +1449,9 @@ function requestsHtml(admin) {
   if (!open.length) return '';
   const row = r => `<div class="miss-row"><span><b>${e(r.name)}</b>${r.note ? `<br><span class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">${e(r.note)}</span>` : ''}
       <br><span class="small muted">${admin ? e(nameOf(r.created_by) || '') + ' · ' : ''}${e(day(r.created_at))}${r.ordered_at ? ' · поръчано ' + e(day(r.ordered_at)) : ''}</span></span>
-    ${admin ? `<button class="copy" data-act="req-done" data-id="${r.id}">${r.ordered_at ? 'Получено' : 'Поръчано'}</button>`
+    ${admin ? `<button class="copy req-b ${r.ordered_at ? 'got' : 'buy'}" data-act="req-done" data-id="${r.id}">${r.ordered_at ? 'Получено' : 'Поръчано'}</button>`
       : (r.ordered_at ? '' : `<button class="link" data-act="req-del" data-id="${r.id}">${UI.armed === 'req:' + r.id ? 'Натисни пак' : 'Махни'}</button>`)}</div>`;
-  return `<section class="block"><h2><span>${admin ? 'Заявки' : 'Моите заявки'} (${open.length})</span></h2>${open.map(row).join('')}</section>`;
+  return `<section class="block reqs"><h2><span>${admin ? 'Заявки' : 'Моите заявки'} (${open.length})</span></h2>${open.map(row).join('')}</section>`;
 }
 function matPopHtml() {
   const E = UI.matEdit, M = UI.mat;
