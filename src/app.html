@@ -90,6 +90,8 @@ label.lbl,.lbl{display:block;margin:14px 0 6px;font-size:13px;font-weight:700;co
 .mat-3 small{font-size:11.5px;font-weight:600;color:var(--soft)}
 .mat-3 b{min-width:46px;padding:4px 8px;border-radius:8px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
 .sub-acc{appearance:none;display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-weight:700;font-size:14.5px;text-align:left;cursor:pointer}
+.tee-cap{margin:0;padding:14px 0 5px;border-top:2px solid var(--ink);font-size:11.5px;font-weight:800;color:var(--soft);text-transform:uppercase;letter-spacing:.06em}
+.tee-cap + .sub-acc{border-top:0}
 .sub-acc small{display:block;margin-top:1px;font-size:12px;font-weight:600;color:var(--soft)}
 .sub-acc i{font-style:normal;font-size:18px;font-weight:500;color:var(--soft);min-width:20px;text-align:center}
 .srt{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -1378,13 +1380,15 @@ function storeHead(mode, right) {
   return `<div class="top" style="min-height:34px"><h1>Склад</h1>${right || ''}</div>
     <div class="seg">${chip('stock', 'Наличности')}${chip('returns', `Returns (${(D.returns || []).filter(r => !r.used_at).length})`)}</div>`;
 }
+// the caption over a run of clothes models in the stock: Slash, Meivi, Други (a model with no group, e.g. the hoodie, is captioned by its own name)
+const teeCap = t => grpName(t).replace(/ тениски$/, '');
 function viewStock() {
   const admin = isAdmin();
   if (UI.stockSort && UI.mat && UI.mat.list) return viewStockSort();
   const tees = stockTees();
   const ordered = {};
   pendingBlanks().forEach(it => { if (retCovers(it)) return; const k = stockKey(it.product_type_id, it.size, it.color); ordered[k] = (ordered[k] || 0) + it.qty; });
-  let total = 0;
+  let total = 0, lastCap = null;
   const blocks = tees.map(t => {
     const counted = stockCounted(t.id);
     const have = t.sizes.reduce((a, sz) => a + t.colors.reduce((b, c) => b + stockQty(t.id, sz, c), 0), 0);
@@ -1396,7 +1400,8 @@ function viewStock() {
     }).join('');
     const on = !!(UI.stockOpen || {})[t.id];
     total += have;
-    return `<button class="sub-acc" data-act="stock-acc" data-v="${t.id}" aria-expanded="${on}"><span>${e(t.name)} · ${have} бр.${t.model ? `<small>${e(t.model)}</small>` : ''}</span><i>${on ? '−' : '+'}</i></button>${!on ? '' : `
+    const cap = teeCap(t), head = cap !== lastCap ? `<p class="tee-cap">${e(cap)}</p>` : ''; lastCap = cap;
+    return `${head}<button class="sub-acc" data-act="stock-acc" data-v="${t.id}" aria-expanded="${on}"><span>${e(t.name)} · ${have} бр.${t.model ? `<small>${e(t.model)}</small>` : ''}</span><i>${on ? '−' : '+'}</i></button>${!on ? '' : `
       <div class="tbl-wrap"><table class="stock"><thead><tr><th><button class="inv" data-act="stock-open" data-v="count" data-id="${t.id}">Инвентаризация</button></th>${t.sizes.map(sz => `<th>${e(sz)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${admin && UI.mat && UI.mat.list ? `<div class="price-row"><button class="inv" data-act="price-open" data-id="${t.id}">Цени</button><b>${e(money(teeValue(t)) || '0,00 €')}</b></div>` : ''}`}`;
   }).join('');
   const G = UI.stockGrp || {}, M = UI.mat && UI.mat.list ? UI.mat.list : null;
