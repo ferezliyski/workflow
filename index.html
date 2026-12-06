@@ -112,7 +112,7 @@ label.lbl,.lbl{display:block;margin:14px 0 6px;font-size:13px;font-weight:700;co
 .price-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 12px}
 .price-row b{font-size:14px;font-variant-numeric:tabular-nums}
 .grp-acts{margin:12px 0 10px;flex-wrap:wrap}
-.grp-acts .btn{flex:1 1 auto}
+.grp-acts .btn{flex:1 1 40%}
 .block.grp .tbl-wrap{margin-bottom:10px}
 .mat-in{display:flex;align-items:center;gap:10px;margin-top:8px}
 .mat-in label{flex:1;font-weight:700;font-size:14px}
@@ -474,7 +474,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261206-1144';
+const VERSION = '20261206-1151';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1414,7 +1414,7 @@ function viewStock() {
     return `<button class="mat-row auto" data-act="mat-edit" data-id="${m.id}"><span><b>${e(m.name)}</b></span><span class="mat-3">${cell('Налични', m.qty, '')}${cell('Поръчани', o, '')}${cell('След', m.qty - o, 'mat-q ' + cls(m.qty - o))}</span></button>`; };
   const matGroup = g => { const l = M ? M.filter(m => matGrp(m) === g) : [];
     return grp(g, `${e(g)}${M ? ` (${l.length})` : ''}${worth(g)}`, () => !M ? `<p class="empty" style="padding:10px 0">${UI.mat && UI.mat.err ? e(UI.mat.err) : 'Зареждам…'}</p>` : `
-      <div class="actions grp-acts"><button class="btn ghost" data-act="mat-new" data-v="${e(g)}">+ Материал</button>${l.length ? `<button class="btn" data-act="mat-open" data-v="load" data-g="${e(g)}">Зареждане</button><button class="btn ghost" data-act="mat-open" data-v="count" data-g="${e(g)}">Инвентаризация</button>` : ''}</div>
+      <div class="actions grp-acts"><button class="btn ghost" data-act="mat-new" data-v="${e(g)}">+ Материал</button>${l.length ? `<button class="btn" data-act="mat-open" data-v="load" data-g="${e(g)}">Зареждане</button><button class="btn ghost" data-act="mat-open" data-v="take" data-g="${e(g)}">Изразходвано</button><button class="btn ghost" data-act="mat-open" data-v="count" data-g="${e(g)}">Инвентаризация</button>` : ''}</div>
       ${l.map(matRow).join('')}`); };
   const clothes = () => grp('Дрехи', `Дрехи · ${total} бр.${worth('Дрехи')}`, () => `<div class="actions grp-acts"><button class="btn" data-act="stock-open" data-v="load">Зареждане</button><button class="btn ghost" data-act="stock-open" data-v="scrap">Брак</button></div>${blocks}`);
   return `${storeHead('stock', `<span class="top-btns">${M ? '<button class="fbtn" data-act="stock-sort">Подреди</button>' : ''}<button class="fbtn" data-act="req-open">Заявка</button></span>`)}${requestsHtml(isAdmin())}
@@ -1483,7 +1483,7 @@ function matPopHtml() {
     const t = D.types.find(x => x.id === E.typeId); title = 'Цени · ' + t.name; btn = 'Запази';
     body = t.sizes.map(sz => `<div class="mat-in"><label for="pz-${e(sz)}">${e(sz)}</label><input class="field" id="pz-${e(sz)}" data-mat="${e(sz)}" inputmode="decimal" value="${e(E.vals[sz] != null ? E.vals[sz] : '')}" autocomplete="off"></div>`).join('');
   } else {
-    title = E.mode === 'load' ? 'Зареждане' : 'Инвентаризация'; btn = E.mode === 'load' ? 'Добави към наличностите' : 'Запази наличностите';
+    title = E.mode === 'load' ? 'Зареждане' : E.mode === 'take' ? 'Изразходвано' : 'Инвентаризация'; btn = E.mode === 'load' ? 'Добави към наличностите' : E.mode === 'take' ? 'Извади от наличностите' : 'Запази наличностите';
     body = M.list.filter(m => matGrp(m) === E.grp).map(m => `<div class="mat-in"><label for="mi-${m.id}">${e(m.name)}</label><input class="field" id="mi-${m.id}" data-mat="${m.id}" inputmode="numeric" value="${e(E.vals[m.id] != null ? E.vals[m.id] : '')}" autocomplete="off"></div>`).join('');
   }
   return `<div class="pop" data-act="close-pop"><div class="pop-in" data-kind="mat" role="dialog" aria-modal="true" aria-label="${e(title)}">
@@ -1523,13 +1523,13 @@ async function saveMaterial() {
       for (const m of M.list.filter(x => matGrp(x) === E.grp)) {
         const n = num(E.vals[m.id]); if (n == null) continue;
         if (Number.isNaN(n)) { E.err = 'Пиши само цели числа.'; return renderPop(); }
-        const d = E.mode === 'load' ? n : n - m.qty;
-        if (d) rows.push({ material_id: m.id, delta: d, kind: E.mode, created_by: me.id });
+        const d = E.mode === 'load' ? n : E.mode === 'take' ? -n : n - m.qty;   // "Изразходвано" is stored as a difference, like an inventory
+        if (d) rows.push({ material_id: m.id, delta: d, kind: E.mode === 'load' ? 'load' : 'count', created_by: me.id });
       }
-      if (!rows.length) { UI.matEdit = null; renderPop(); return toast(E.mode === 'load' ? 'Попълни поне едно число.' : 'Няма промени'); }
+      if (!rows.length) { UI.matEdit = null; renderPop(); return toast(E.mode === 'count' ? 'Няма промени' : 'Попълни поне едно число.'); }
       E.busy = true; renderPop();
       await api.addMaterialMoves(rows);
-      toast(E.mode === 'load' ? 'Заредено' : 'Наличностите са обновени');
+      toast(E.mode === 'load' ? 'Заредено' : E.mode === 'take' ? 'Извадено' : 'Наличностите са обновени');
     }
   } catch (x) { E.busy = false; E.err = 'Не успях да запазя. Провери интернета и опитай пак.'; return renderPop(); }
   UI.matEdit = null; renderPop();

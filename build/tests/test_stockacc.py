@@ -51,6 +51,8 @@ with sync_playwright() as p:
         print('  added:', groups()[1], '|', rows()[-1])
         page.click('[data-act=mat-open][data-v=load]'); page.wait_for_timeout(200); print('  load window fields (3, no Плик):', page.locator('#pop .mat-in label').all_inner_texts())
         page.locator('#pop .mat-in input').nth(2).fill('4'); page.screenshot(path=SHOTS + f'stock-load-{width}.png'); page.click('[data-act=mat-save]'); page.wait_for_timeout(500); print('  loaded 4:', rows()[-1])
+        page.click('[data-act=mat-open][data-v=take]'); page.wait_for_timeout(200); print('  take window:', page.locator('#pop .who').inner_text(), '|', page.locator('#pop .btn.wide').inner_text()); page.locator('#pop .mat-in input').nth(2).fill('3'); page.click('[data-act=mat-save]'); page.wait_for_timeout(500); print('  used 3 of 4 (1):', rows()[-1], '| buttons:', page.locator('.grp-acts .btn').all_inner_texts())
+        page.screenshot(path=SHOTS + f'stock-take-{width}.png', full_page=True)
         page.click('[data-act=mat-open][data-v=count]'); page.wait_for_timeout(200); page.locator('#pop .mat-in input').nth(0).fill('28'); page.click('[data-act=mat-save]'); page.wait_for_timeout(500); print('  magnets counted 28 (28, 6, 22):', rows()[0])
         tap('[data-act=stock-grp][data-v="Опаковки"]'); print('  Опаковки too:', rows()[-1], '| history lists:', page.locator('[data-act=mat-undo], [data-act=stock-undo]').count())
         print('  overflow:', page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
