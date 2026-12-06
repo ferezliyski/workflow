@@ -58,12 +58,21 @@ with sync_playwright() as p:
         for k in ('due',): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
         print('  months:', page.locator('section:has([data-v=months]) tbody tr').all_inner_texts()[-2:])
         page.screenshot(path=SHOTS + f'finance-{width}.png', full_page=True)
+        # cash: typed once, then moved by what is typed after it
+        print('  cash before:', page.locator('.fin-cash').inner_text().replace('\n', ' '))
+        page.click('.fin-cash'); page.wait_for_timeout(200); page.fill('#fk-val', '1000'); page.click('[data-act=fin-cash-save]'); page.wait_for_timeout(400)
+        print('  cash set (1000):', page.locator('.fin-cash').inner_text().replace('\n', ' '))
+        page.clock.set_fixed_time('2026-11-18T10:05:00')   # the clock is fixed: what follows is typed after the count
         # the owner's own spending: short form, in the profit but not in "От работата"
         page.click('[data-act=fin-new][data-v=own]'); page.wait_for_timeout(200)
         print('  own form:', page.locator('#pop .who').inner_text(), '| chips:', page.locator('#pop .chip').count(), '| monthly box:', page.locator('#fin-monthly').count())
         page.fill('#fin-amount', '40'); page.fill('#fin-note', 'Храна'); page.screenshot(path=SHOTS + f'finance-own-{width}.png'); page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
         print('  split after own 40 (work 203, own 40, profit 63):', [t.replace('\n', ' | ') for t in page.locator('.fin-split .st-row').all_inner_texts()], '|', tiles()[-1][:22])
         page.screenshot(path=SHOTS + f'finance-own-list-{width}.png', full_page=True)
+        print('  cash after own 40 (960):', page.locator('.fin-cash').inner_text().replace('\n', ' '))
+        page.click('.fin-cash'); page.wait_for_timeout(200); page.fill('#fk-val', '900'); page.screenshot(path=SHOTS + f'finance-cash-{width}.png'); page.click('[data-act=fin-cash-save]'); page.wait_for_timeout(300)
+        print('  toast (-60):', page.locator('.toast').last.inner_text() if page.locator('.toast').count() else '?', '| cash:', page.locator('.fin-cash').inner_text().replace('\n', ' '))
+        page.click('.fin-cash'); page.wait_for_timeout(200); print('  window rows:', [t.replace('\n', ' | ') for t in page.locator('#pop .st-row').all_inner_texts()]); page.screenshot(path=SHOTS + f'finance-cash2-{width}.png'); page.click('#pop .pop-x'); page.wait_for_timeout(200)
         page.click('.fin-ex:has-text("Храна")'); page.wait_for_timeout(200); print('  own edit:', page.locator('#pop .who').inner_text(), '| chips:', page.locator('#pop .chip').count())
         page.click('[data-act=fin-del]'); page.click('[data-act=fin-del]'); page.wait_for_timeout(400)
         # debts: a list with what is left; an instalment tied to a debt takes it down

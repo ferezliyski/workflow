@@ -78,7 +78,7 @@ Owner only. All three tables have RLS with one policy: `private.is_admin()` for 
 - `finance_costs`: `product_type_id` (PK) → `cost` of materials per piece (no labour, rent…). Used only in the margin table.
 - `expenses.category` = 'Лични' (6.12.2026): the owner's own spending, typed with "+ Лични".
 - `debts` (5.12.2026): what the owner still owes. `name`, `amount` (what was left when it was typed), `set_at` (when that sum was typed), `monthly` (instalment, 0 = none), `urgent` bool, `note`, `created_at`. Admin only (RLS `debts_admin`). `expenses.debt_id` → `debts.id` (on delete set null): an expense in "Кредити" with a chosen debt lowers it; left = `amount` − the linked expenses created after `set_at`. Typing a new sum resets `set_at`.
-- `finance_settings`: `key` → `value`. Key `return_cost` = what one returned parcel costs. (`return_cost`, `cash_start`, `cash_at` were tried on 5.12.2026 and are no longer read.)
+- `finance_settings`: `key` → `value`. Key `return_cost` = what one returned parcel costs. (`return_cost`, `cash_start`, `cash_at` were tried on 5.12.2026 and are no longer read.) Keys `till_start` (the counted cash), `till_at` (when it was typed, ISO time) and `till_diff` (the last difference between counted and calculated) belong to "Каса" (6.12.2026).
 
 Nothing in the finance sums comes from `orders`; they are shown there only for comparison.
 
