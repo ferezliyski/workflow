@@ -444,7 +444,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261206-1041';
+const VERSION = '20261206-1044';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1323,10 +1323,11 @@ function viewStock() {
       const tone = /^черн/i.test(c) ? ' c-dark' : /^бял|^бяло/i.test(c) ? ' c-light' : '';
       return `${ci ? `<tr class="gap"><td colspan="${t.sizes.length + 1}"></td></tr>` : ''}<tr class="col${tone}"><td colspan="${t.sizes.length + 1}">${e(c)}</td></tr>${line('Налични', x => x.h, 'have')}${line('Поръчани', x => x.o, 'ord')}${line('След', x => x.a, 'after')}`;
     }).join('');
-    return `<section class="block"><h2><span>${e(t.name)}</span><span>${have} бр.</span></h2>
-      <div class="tbl-wrap"><table class="stock"><thead><tr><th><button class="inv" data-act="stock-open" data-v="count" data-id="${t.id}">Инвентаризация</button></th>${t.sizes.map(sz => `<th>${e(sz)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    const on = !!(UI.stockOpen || {})[t.id];
+    return `<section class="block"><h2><button class="acc" data-act="stock-acc" data-v="${t.id}" aria-expanded="${on}"><span>${e(t.name)} · ${have} бр.</span><i>${on ? '−' : '+'}</i></button></h2>${!on ? '' : `
+      <div class="tbl-wrap"><table class="stock"><thead><tr><th><button class="inv" data-act="stock-open" data-v="count" data-id="${t.id}">Инвентаризация</button></th>${t.sizes.map(sz => `<th>${e(sz)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`}</section>`;
   }).join('');
-  const M = UI.stockMoves;
+  const M = null;   // the list of the last loads and scraps was removed on 6.12.2026 (owner: it only takes room)
   const moves = M && M.rows ? M.rows.map(m => { const t = D.types.find(x => x.id === m.product_type_id);
     return `<div class="miss-row"><span><b>${m.delta > 0 ? '+' : ''}${m.delta} · ${e(t ? t.name : '?')} · ${e(m.size)} · ${e(m.color)}</b><br><span class="small muted">${m.kind === 'load' ? 'Заредено' : m.kind === 'count' ? 'Инвентаризация' : 'Брак'} · ${e(nameOf(m.created_by) || '')} · ${e(day(m.created_at))}</span></span>
       <button class="link" data-act="stock-undo" data-id="${m.id}">${UI.armed === 'mv:' + m.id ? 'Натисни пак' : 'Махни'}</button></div>`; }).join('') : '';
@@ -1512,10 +1513,7 @@ function stockPopHtml() {
       ${t ? `<button class="btn wide" data-act="stock-save" ${S.busy ? 'disabled' : ''}>${S.mode === 'load' ? 'Добави към наличностите' : S.mode === 'count' ? 'Запази наличностите' : 'Махни от наличностите'}</button>` : ''}</div>
   </div></div>`;
 }
-async function loadStockMoves() {
-  try { UI.stockMoves = { rows: await api.stockMoves() }; } catch (x) { UI.stockMoves = null; }
-  if (UI.tab === 'stock') render();
-}
+async function loadStockMoves() {}   // the history list is gone; nothing to load
 async function reloadStock() {
   try { D.stock = await api.loadStock(); } catch (x) { return; }
   PLAN = null; redraw();
@@ -2689,6 +2687,7 @@ document.addEventListener('click', async ev => {
     case 'theme': setTheme(v); return render();
     case 'stats-period': UI.statsPeriod = v; return render();
     case 'fin-month': { const [yy, mm] = (UI.finMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k <= ym(new Date())) UI.finMonth = k; UI.finCat = null; return render(); }
+    case 'stock-acc': UI.stockOpen = { ...(UI.stockOpen || {}), [v]: !(UI.stockOpen || {})[v] }; return render();
     case 'fin-acc': UI.finOpen = { ...(UI.finOpen || {}), [v]: !(UI.finOpen || {})[v] }; return render();
     case 'fin-cat': UI.finCat = UI.finCat === v ? null : v; return render();
     case 'fin-new': { const k = UI.finMonth || ym(new Date()), today = new Date(), t = `${ym(today)}-${String(today.getDate()).padStart(2, '0')}`;
