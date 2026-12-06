@@ -91,6 +91,17 @@ label.lbl,.lbl{display:block;margin:14px 0 6px;font-size:13px;font-weight:700;co
 .mat-3 b{min-width:46px;padding:4px 8px;border-radius:8px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
 .sub-acc{appearance:none;display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-weight:700;font-size:14.5px;text-align:left;cursor:pointer}
 .sub-acc i{font-style:normal;font-size:18px;font-weight:500;color:var(--soft);min-width:20px;text-align:center}
+.srt{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.srt-g{padding-top:6px;padding-bottom:6px}
+.srt-h,.srt-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;background:var(--surface)}
+.srt-h b{font-size:15.5px}
+.srt-row{border-top:1px solid var(--line);font-weight:600;font-size:14px;padding-left:10px}
+.srt-row span:first-child{overflow-wrap:anywhere}
+.dh{flex:none;display:flex;align-items:center;justify-content:center;width:46px;height:42px;margin-right:-8px;font-size:22px;line-height:1;color:var(--soft);touch-action:none;cursor:grab}
+.moving{transition:transform .14s ease}
+.dragging{position:relative;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.22);border-radius:10px}
+.srt-row.dragging{border-top-color:transparent}
+.drag-on,.drag-on body{overscroll-behavior:none}
 .grp-acts{margin:12px 0 10px;flex-wrap:wrap}
 .grp-acts .btn{flex:1 1 auto}
 .block.grp .tbl-wrap{margin-bottom:10px}
@@ -501,7 +512,10 @@ function realApi() {
     // requests for materials: the open ones and the ones done in the last 14 days (the database shows a member only their own)
     async loadRequests() { return ok(await sb.from('material_requests').select('*').or(`done_at.is.null,done_at.gte.${new Date(Date.now() - 14 * 864e5).toISOString()}`).order('created_at')); },
     async loadMaterials() {
-      return { list: ok(await sb.from('material_levels').select('*').order('sort').order('name')), moves: [] };
+      const [lv, od] = await Promise.all([sb.from('material_levels').select('*').order('sort').order('name'), sb.from('stock_order').select('*')]);
+      return { list: ok(lv), moves: [], order: Object.fromEntries(ok(od).map(r => [r.key, r.pos])) };
+    },
+    async saveStockOrder(rows) { ok(await sb.from('stock_order').upsert(rows)); return;
     },
     async addMaterialMoves(rows) { ok(await sb.from('material_moves').insert(rows)); },
     // the owner's finance page (admin-only tables), loaded when the page is opened
@@ -1311,13 +1325,39 @@ const matGrp = m => MAT_GROUPS.includes(m.grp) ? m.grp : 'Опаковки';
 const matOrdered = m => !m.per_qty ? 0 : D.orders.filter(o => !o.waybill_at && !o.cancelled_at).reduce((n, o) => n + itemsOf(o).reduce((k, it) => {
   const t = typeOfItem(it); if (!t || t.id !== m.per_type) return k;
   const st = stagesOf(it).find(x => x.stage_key === m.per_stage); return st && !st.done_at ? k + m.per_qty * (it.qty || 1) : k; }, 0), 0);
+// The team's own order of the stock page (table stock_order): 'g:<group>' and 't:<clothes model id>' → position; materials keep theirs in materials.sort.
+const STOCK_GROUPS = ['Дрехи'].concat(MAT_GROUPS);
+const stockPos = (key, i) => { const o = UI.mat && UI.mat.order ? UI.mat.order[key] : null; return o == null ? 1000 + i : o; };
+const byStockPos = (list, keyOf) => list.map((x, i) => ({ x, p: stockPos(keyOf(x), i) })).sort((a, b) => a.p - b.p).map(r => r.x);
+const stockGroups = () => byStockPos(STOCK_GROUPS, g => 'g:' + g);
+const stockTees = () => byStockPos(D.types.filter(t => t.is_tshirt), t => 't:' + t.id);
+// "Подреди": the whole stock as one short list; every row and every group has a handle (≡) and is dragged within its own level
+function viewStockSort() {
+  const M = UI.mat.list, row = (lvl, id, name) => `<div class="srt-row" data-sort-id="${e(id)}" data-sort-lvl="${e(lvl)}"><span>${e(name)}</span><span class="dh" aria-label="Премести">≡</span></div>`;
+  return `${storeHead('stock', '<span class="top-btns"><button class="fbtn on" data-act="stock-sort">Готово</button></span>')}
+    <div class="srt">${stockGroups().map(g => `<section class="block srt-g" data-sort-id="${e(g)}" data-sort-lvl="grp"><div class="srt-h"><b>${e(g)}</b><span class="dh" aria-label="Премести">≡</span></div>
+      <div class="srt-kids">${g === 'Дрехи' ? stockTees().map(t => row('tee', t.id, t.name)).join('') : M.filter(m => matGrp(m) === g).map(m => row('mat:' + g, m.id, m.name)).join('')}</div></section>`).join('')}</div>`;
+}
+// a drag ended: ids = the new order of one level
+async function saveStockSort(lvl, ids) {
+  const O = UI.mat.order = UI.mat.order || {};
+  try {
+    if (lvl === 'grp' || lvl === 'tee') { const rows = ids.map((id, i) => ({ key: (lvl === 'grp' ? 'g:' : 't:') + id, pos: i + 1 })); rows.forEach(r => { O[r.key] = r.pos; }); render(); await api.saveStockOrder(rows); }
+    else {
+      const ch = []; ids.forEach((id, i) => { const m = UI.mat.list.find(x => x.id === id); if (m && m.sort !== i + 1) { m.sort = i + 1; ch.push(m); } });
+      UI.mat.list.sort((a, b) => a.sort - b.sort || (a.name < b.name ? -1 : 1)); render();
+      for (const m of ch) await api.update('materials', m.id, { sort: m.sort });
+    }
+  } catch (x) { toast('Не се записа. Провери интернета.'); loadMaterials(); }
+}
 function storeHead(mode, right) {
   const chip = (v, l) => `<button class="chip" data-act="store" data-v="${v}" aria-pressed="${mode === v}">${l}</button>`;
   return `<div class="top" style="min-height:34px"><h1>Склад</h1>${right || ''}</div>
     <div class="seg">${chip('stock', 'Наличности')}${chip('returns', `Returns (${(D.returns || []).filter(r => !r.used_at).length})`)}</div>`;
 }
 function viewStock() {
-  const tees = D.types.filter(t => t.is_tshirt);
+  if (UI.stockSort && UI.mat && UI.mat.list) return viewStockSort();
+  const tees = stockTees();
   const ordered = {};
   pendingBlanks().forEach(it => { if (retCovers(it)) return; const k = stockKey(it.product_type_id, it.size, it.color); ordered[k] = (ordered[k] || 0) + it.qty; });
   let total = 0;
@@ -1346,9 +1386,9 @@ function viewStock() {
     return grp(g, `${e(g)}${M ? ` (${l.length})` : ''}`, () => !M ? `<p class="empty" style="padding:10px 0">${UI.mat && UI.mat.err ? e(UI.mat.err) : 'Зареждам…'}</p>` : `
       <div class="actions grp-acts"><button class="btn ghost" data-act="mat-new" data-v="${e(g)}">+ Материал</button>${l.length ? `<button class="btn" data-act="mat-open" data-v="load" data-g="${e(g)}">Зареждане</button><button class="btn ghost" data-act="mat-open" data-v="count" data-g="${e(g)}">Инвентаризация</button>` : ''}</div>
       ${l.map(matRow).join('')}`); };
-  return `${storeHead('stock', '<span class="top-btns"><button class="fbtn" data-act="req-open">Заявка</button></span>')}${requestsHtml(isAdmin())}
-    ${grp('Дрехи', `Дрехи · ${total} бр.`, () => `<div class="actions grp-acts"><button class="btn" data-act="stock-open" data-v="load">Зареждане</button><button class="btn ghost" data-act="stock-open" data-v="scrap">Брак</button></div>${blocks}`)}
-    ${MAT_GROUPS.map(matGroup).join('')}`;
+  const clothes = () => grp('Дрехи', `Дрехи · ${total} бр.`, () => `<div class="actions grp-acts"><button class="btn" data-act="stock-open" data-v="load">Зареждане</button><button class="btn ghost" data-act="stock-open" data-v="scrap">Брак</button></div>${blocks}`);
+  return `${storeHead('stock', `<span class="top-btns">${M ? '<button class="fbtn" data-act="stock-sort">Подреди</button>' : ''}<button class="fbtn" data-act="req-open">Заявка</button></span>`)}${requestsHtml(isAdmin())}
+    ${stockGroups().map(g => g === 'Дрехи' ? clothes() : matGroup(g)).join('')}`;
 }
 function viewReturns() {
   const free = (D.returns || []).filter(r => !r.used_at).slice().reverse();
@@ -1417,7 +1457,7 @@ function matPopHtml() {
   </div></div>`;
 }
 async function loadMaterials() {
-  try { UI.mat = await api.loadMaterials(); } catch (x) { UI.mat = { err: 'Не успях да заредя. Провери интернета.' }; }
+  try { UI.mat = await api.loadMaterials(); UI.mat.list.sort((a, b) => a.sort - b.sort || (a.name < b.name ? -1 : 1)); } catch (x) { UI.mat = { err: 'Не успях да заредя. Провери интернета.' }; }
   if (UI.tab === 'stock' || UI.tab === 'materials' || UI.tab === 'missing') render();
 }
 async function saveMaterial() {
@@ -2407,6 +2447,7 @@ function dropOrder(id) {
 }
 function redraw(force) {
   const el = document.activeElement;
+  if (DRAG) { pendingRedraw = true; return; }   // a row is being dragged: redraw when it is dropped
   if (!force && el && el.id === 'q') { updateResults(); return; }   // search results can refresh under the search box
   if (!force && el && el.closest && el.closest('#app, #pop') && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) { pendingRedraw = true; return; }
   pendingRedraw = false;
@@ -2560,6 +2601,45 @@ document.addEventListener('submit', async ev => {
   } catch (x) { UI.busy = false; UI.authErr = authMsg(x); render(); put(); }
 });
 
+/* ---------- dragging by the handle (≡) in "Подреди": within one level, the others make room; the page scrolls near the edges ---------- */
+let DRAG = null;
+function dragMove() {
+  const d = DRAG, y = d.y + window.scrollY, dy = y - d.y0, me = d.rects[d.from], c = me.top + dy + me.h / 2;
+  let to = d.from;
+  for (let i = d.from + 1; i < d.rects.length; i++) if (c > d.rects[i].top + d.rects[i].h / 2) to = i;
+  for (let i = d.from - 1; i >= 0; i--) if (c < d.rects[i].top + d.rects[i].h / 2) to = i;
+  d.to = to; d.el.style.transform = `translateY(${dy}px)`;
+  d.sibs.forEach((s, i) => { if (i === d.from) return;
+    const sh = d.from < to && i > d.from && i <= to ? -(me.h + d.gap) : to < d.from && i >= to && i < d.from ? me.h + d.gap : 0;
+    s.style.transform = sh ? `translateY(${sh}px)` : ''; });
+}
+function dragTick() {
+  if (!DRAG) return;
+  const top = 70, bottom = window.innerHeight - 130, max = document.documentElement.scrollHeight - window.innerHeight;
+  const step = DRAG.y < top && window.scrollY > 0 ? -9 : DRAG.y > bottom && window.scrollY < max ? 9 : 0;
+  if (step) { window.scrollBy(0, step); dragMove(); }
+  DRAG.raf = requestAnimationFrame(dragTick);
+}
+function dragEnd(save) {
+  const d = DRAG; if (!d) return; DRAG = null; cancelAnimationFrame(d.raf);
+  d.sibs.forEach(s => { s.style.transform = ''; s.classList.remove('dragging', 'moving'); });
+  document.documentElement.classList.remove('drag-on');
+  if (save && d.to !== d.from) { const ids = d.sibs.map(s => s.dataset.sortId); ids.splice(d.to, 0, ids.splice(d.from, 1)[0]); saveStockSort(d.lvl, ids); }
+  else if (pendingRedraw) redraw();
+}
+document.addEventListener('pointerdown', ev => {
+  const h = ev.target.closest && ev.target.closest('.dh'); if (!h || DRAG) return;
+  const el = h.closest('[data-sort-id]'), lvl = el.dataset.sortLvl, sibs = [...el.parentElement.children].filter(c => c.dataset.sortLvl === lvl);
+  if (sibs.length < 2) return;
+  ev.preventDefault(); try { h.setPointerCapture(ev.pointerId); } catch (x) { /* older browsers */ }
+  const rects = sibs.map(c => { const r = c.getBoundingClientRect(); return { top: r.top + window.scrollY, h: r.height }; });
+  DRAG = { el, lvl, sibs, rects, from: sibs.indexOf(el), to: sibs.indexOf(el), id: ev.pointerId, y: ev.clientY, y0: ev.clientY + window.scrollY, gap: Math.max(0, rects[1].top - rects[0].top - rects[0].h) };
+  sibs.forEach(s => s.classList.add('moving')); el.classList.remove('moving'); el.classList.add('dragging'); document.documentElement.classList.add('drag-on');
+  DRAG.raf = requestAnimationFrame(dragTick);
+});
+document.addEventListener('pointermove', ev => { if (!DRAG || ev.pointerId !== DRAG.id) return; ev.preventDefault(); DRAG.y = ev.clientY; dragMove(); }, { passive: false });
+document.addEventListener('pointerup', ev => { if (DRAG && ev.pointerId === DRAG.id) dragEnd(true); });
+document.addEventListener('pointercancel', ev => { if (DRAG && ev.pointerId === DRAG.id) dragEnd(false); });
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
@@ -2585,7 +2665,7 @@ document.addEventListener('click', async ev => {
       if (UI.armed !== 'req:' + id) { UI.armed = 'req:' + id; return render(); }
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
       return act(() => api.remove('material_requests', id));
-    case 'tab': if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
+    case 'tab': UI.stockSort = false; if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
       UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
     case 'filter': UI.filter = v; return render();
@@ -2595,7 +2675,7 @@ document.addEventListener('click', async ev => {
     case 'sub': UI.sub = v; UI.filter = 'all'; return render();
     case 'done-mode': UI.doneMode = v; UI.shipF = 'all'; return render();
     case 'ship-f': UI.shipF = UI.shipF === v ? 'all' : v; return render();
-    case 'store': UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; UI.store = v; UI.tab = v; if (v === 'materials' || v === 'stock') setTimeout(loadMaterials, 0); return render();
+    case 'store': UI.stockSort = false; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; UI.store = v; UI.tab = v; if (v === 'materials' || v === 'stock') setTimeout(loadMaterials, 0); return render();
     case 'sum-mode': UI.sumMode = v; return render();
     case 'open': UI.task = null; UI.editPhone = null; UI.itemEdit = null; UI.open = id; return renderPop();
     case 'close-pop': if (!b.dataset.x && ev.target !== b) return; if (UI.finEdit || UI.finCosts || UI.finDebt || UI.finCash) { UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; return renderPop(); } if (UI.reqEdit) { UI.reqEdit = null; return renderPop(); } if (UI.stockEdit) { UI.stockEdit = null; return renderPop(); } if (UI.retEdit) { UI.retEdit = null; return renderPop(); } if (UI.matEdit) { UI.matEdit = null; return renderPop(); } if (UI.leaveEdit) { UI.leaveEdit = null; return renderPop(); } UI.leavePerson = null; UI.itemEdit = null; UI.workPerson = null; if (UI.task) { UI.task = null; return renderPop(); } UI.open = null; UI.fopen = false; return renderPop();
@@ -2689,6 +2769,7 @@ document.addEventListener('click', async ev => {
     case 'theme': setTheme(v); return render();
     case 'stats-period': UI.statsPeriod = v; return render();
     case 'fin-month': { const [yy, mm] = (UI.finMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k <= ym(new Date())) UI.finMonth = k; UI.finCat = null; return render(); }
+    case 'stock-sort': UI.stockSort = !UI.stockSort; return render();
     case 'stock-grp': UI.stockGrp = { ...(UI.stockGrp || {}), [v]: !(UI.stockGrp || {})[v] }; return render();
     case 'stock-acc': UI.stockOpen = { ...(UI.stockOpen || {}), [v]: !(UI.stockOpen || {})[v] }; return render();
     case 'fin-acc': UI.finOpen = { ...(UI.finOpen || {}), [v]: !(UI.finOpen || {})[v] }; return render();
