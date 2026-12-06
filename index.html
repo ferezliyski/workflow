@@ -439,7 +439,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261206-1012';
+const VERSION = '20261206-1017';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1747,7 +1747,7 @@ function viewFinance() {
   const acc = (k, label) => `<button class="acc" data-act="fin-acc" data-v="${k}" aria-expanded="${!!open[k]}"><span>${label}</span><i>${open[k] ? '−' : '+'}</i></button>`;
   return `${head}
     <div class="top"><h1>Финанси</h1></div>
-    <div class="fin-add"><button class="fbtn" data-act="fin-new" data-v="in">+ Приход</button><button class="fbtn" data-act="fin-new" data-v="out">+ Разход</button><button class="fbtn" data-act="fin-new" data-v="own">+ Лично</button></div>
+    <div class="fin-add"><button class="fbtn" data-act="fin-new" data-v="in">+ Приход</button><button class="fbtn" data-act="fin-new" data-v="out">+ Разход</button><button class="fbtn" data-act="fin-new" data-v="own">+ Лични</button></div>
     <div class="fin-nav"><button class="fbtn" data-act="fin-month" data-v="-1" aria-label="Предишен месец">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="fin-month" data-v="1" aria-label="Следващ месец" ${key >= nowKey ? 'disabled' : ''}>›</button></div>
     <div class="tiles three">
       ${tile('Приходи', eur(M.income), '')}
@@ -1757,7 +1757,7 @@ function viewFinance() {
     <section class="block st fin-split">
       <div class="st-row ${M.work < 0 ? 'gone' : 'taken'}"><span class="st-l">От работата</span><span class="st-n"></span><b class="st-s ${M.work < 0 ? 'neg' : ''}">${e(eur(M.work))}</b></div>
       <div class="st-row road"><span class="st-l">Инвестиции и кредити</span><span class="st-n"></span><b class="st-s">${e(eur(M.invest))}</b></div>
-      <div class="st-row own"><span class="st-l">Лично</span><span class="st-n"></span><b class="st-s">${e(eur(M.own))}</b></div>
+      <div class="st-row own"><span class="st-l">Лични</span><span class="st-n"></span><b class="st-s">${e(eur(M.own))}</b></div>
       ${M.loans ? `<div class="st-row"><span class="st-l">Взети заеми</span><span class="st-n"></span><b class="st-s">${e(eur(M.loans))}</b></div>` : ''}
     </section>
     <section class="block st"><h2>${acc('debts', `Дългове · ${eur(debts.reduce((t, r) => t + r.left, 0))}`)}</h2>${!open.debts ? '' : `
@@ -1806,7 +1806,7 @@ function finPopHtml() {
     body = D.types.map(t => `<div class="mat-in"><label for="fc-${t.id}">${e(t.name)}</label><input class="field" id="fc-${t.id}" data-cost="${t.id}" inputmode="decimal" value="${e(C.vals[t.id] != null ? C.vals[t.id] : '')}" autocomplete="off"></div>`).join('')
       + `<p class="err" role="alert">${e(C.err || '')}</p>`;
   } else {
-    const E = UI.finEdit, isIn = E.kind === 'in', own = E.kind === 'own'; title = own ? 'Лично' : isIn ? (E.id ? 'Приход' : 'Нов приход') : (E.id ? 'Разход' : 'Нов разход'); btn = 'Запази'; act = 'fin-save';
+    const E = UI.finEdit, isIn = E.kind === 'in', own = E.kind === 'own'; title = own ? 'Лични' : isIn ? (E.id ? 'Приход' : 'Нов приход') : (E.id ? 'Разход' : 'Нов разход'); btn = 'Запази'; act = 'fin-save';
     const chip = (a, v, l, on) => `<button class="chip" data-act="${a}" data-v="${e(v)}" aria-pressed="${on}">${e(l)}</button>`;
     body = `<label class="lbl" for="fin-amount">Сума (€)</label><input class="field" id="fin-amount" inputmode="decimal" value="${e(E.amount)}" autocomplete="off">
       ${own ? '' : `<span class="lbl">Категория</span><div class="chips">${(isIn ? FIN_IN : FIN_CATS).map(c => chip('fin-pick-cat', c, c, E.category === c)).join('')}</div>`}
