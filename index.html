@@ -272,7 +272,8 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .block.st:has(.acc[aria-expanded=true]){padding-bottom:4px}
 .block.st h2:has(.acc[aria-expanded=true]){margin:0 0 4px}
 .block.st h2:has(.acc[aria-expanded=false]){margin:0}
-.fin-add{display:flex;gap:6px}
+.fin-add{display:flex;gap:6px;margin-bottom:12px}
+.fin-add .fbtn{flex:1 1 0;min-width:0;padding-left:4px;padding-right:4px;white-space:nowrap}
 .st-row .st-l small{display:block;font-size:12px;font-weight:500;color:var(--soft)}
 .st-row .st-l small.fin-urg{color:var(--accent);font-weight:700}
 .fin-split .st-row:last-child{border-bottom:0}
@@ -293,6 +294,7 @@ button.st-row{appearance:none;width:100%;background:none;border:0;border-bottom:
 .st-row:last-child{border-bottom:0}
 .st-row::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:4px;border-radius:2px;background:var(--soft)}
 .st-row.road::before{background:var(--photo)}
+.st-row.own::before{background:#4a7fd0}
 .st-row.taken::before{background:var(--next)}
 .st-row.gone::before{background:var(--accent)}
 .st-l{font-weight:700;font-size:14.5px}
@@ -437,7 +439,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261206-1002';
+const VERSION = '20261206-1012';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1683,6 +1685,7 @@ const FIN_CATS = ['Материали', 'Консумативи', 'Реклам�
 const FIN_IN = ['Еконт', 'Speedy', 'Stripe', 'Cash', 'Друг приход', 'Взет заем'];
 // money for the future, not for running the work: shown apart, so the owner sees what the work itself leaves
 const FIN_INVEST = ['Оборудване', 'Ремонт и обзавеждане', 'Кредити'];
+const FIN_OWN = 'Лични';   // the owner's own spending: in "Разходи" and the profit, not in "От работата"
 const finIn = x => FIN_IN.includes(x.category);
 const FIN_MONTHS = ['Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни', 'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'];
 const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -1710,8 +1713,8 @@ function finMonth(key) {
   const all = UI.fin.expenses.filter(x => x.monthly ? x.spent_on.slice(0, 7) <= key && (!x.ended_on || x.ended_on.slice(0, 7) >= key) : x.spent_on.slice(0, 7) === key);
   const sum = l => l.reduce((t, x) => t + Number(x.amount), 0);
   const rows = all.filter(x => !finIn(x)), ins = all.filter(finIn), spent = sum(rows), income = sum(ins);
-  const invest = sum(rows.filter(x => FIN_INVEST.includes(x.category))), loans = sum(ins.filter(x => x.category === 'Взет заем'));
-  return { key, taken, back, rows, ins, income, spent, profit: income - spent, invest, loans, work: income - loans - (spent - invest) };
+  const invest = sum(rows.filter(x => FIN_INVEST.includes(x.category))), loans = sum(ins.filter(x => x.category === 'Взет заем')), own = sum(rows.filter(x => x.category === FIN_OWN));
+  return { key, taken, back, rows, ins, income, spent, profit: income - spent, invest, loans, own, work: income - loans - (spent - invest - own) };
 }
 function viewFinance() {
   const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button>`;
@@ -1727,7 +1730,7 @@ function viewFinance() {
   const sent = M.taken.length + M.back.length;
   // expenses of the month by category; the returned parcels are counted by themselves when a cost per return is set
   const group = (names, list) => names.concat([...new Set(list.map(x => x.category))].filter(c => !names.includes(c))).map(c => ({ c, l: list.filter(x => x.category === c) })).filter(x => x.l.length);
-  const cats = group(FIN_CATS, M.rows), inCats = group(FIN_IN, M.ins);
+  const cats = group(FIN_CATS.concat(FIN_OWN), M.rows), inCats = group(FIN_IN, M.ins);
   const exRow = x => `<button class="fin-ex" data-act="fin-edit" data-id="${x.id}"><span>${e(day(x.spent_on))}${x.monthly ? ' · всеки месец' : ''}${x.brand ? ' · ' + e(x.brand) : ''}${x.note ? ' · ' + e(x.note) : ''}</span><b>${e(eur(x.amount))}</b></button>`;
   const catsHtml = l => l.map(g => `<button class="st-row tap" data-act="fin-cat" data-v="${e(g.c)}" aria-expanded="${UI.finCat === g.c}"><span class="st-l">${e(g.c)}</span><span class="st-n">${g.l.length}</span><b class="st-s">${e(eur(g.l.reduce((t, x) => t + Number(x.amount), 0)))}</b></button>${UI.finCat === g.c ? g.l.map(exRow).join('') : ''}`).join('');
   const catHtml = catsHtml(cats);
@@ -1743,7 +1746,8 @@ function viewFinance() {
   const nowKey = ym(new Date()), open = UI.finOpen || {}, debts = debtsSorted(), monthlyDue = debts.filter(r => r.left > 0).reduce((t, r) => t + Number(r.d.monthly), 0);
   const acc = (k, label) => `<button class="acc" data-act="fin-acc" data-v="${k}" aria-expanded="${!!open[k]}"><span>${label}</span><i>${open[k] ? '−' : '+'}</i></button>`;
   return `${head}
-    <div class="top"><h1>Финанси</h1><span class="fin-add"><button class="fbtn" data-act="fin-new" data-v="in">+ Приход</button><button class="fbtn" data-act="fin-new" data-v="out">+ Разход</button></span></div>
+    <div class="top"><h1>Финанси</h1></div>
+    <div class="fin-add"><button class="fbtn" data-act="fin-new" data-v="in">+ Приход</button><button class="fbtn" data-act="fin-new" data-v="out">+ Разход</button><button class="fbtn" data-act="fin-new" data-v="own">+ Лично</button></div>
     <div class="fin-nav"><button class="fbtn" data-act="fin-month" data-v="-1" aria-label="Предишен месец">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="fin-month" data-v="1" aria-label="Следващ месец" ${key >= nowKey ? 'disabled' : ''}>›</button></div>
     <div class="tiles three">
       ${tile('Приходи', eur(M.income), '')}
@@ -1753,6 +1757,7 @@ function viewFinance() {
     <section class="block st fin-split">
       <div class="st-row ${M.work < 0 ? 'gone' : 'taken'}"><span class="st-l">От работата</span><span class="st-n"></span><b class="st-s ${M.work < 0 ? 'neg' : ''}">${e(eur(M.work))}</b></div>
       <div class="st-row road"><span class="st-l">Инвестиции и кредити</span><span class="st-n"></span><b class="st-s">${e(eur(M.invest))}</b></div>
+      <div class="st-row own"><span class="st-l">Лично</span><span class="st-n"></span><b class="st-s">${e(eur(M.own))}</b></div>
       ${M.loans ? `<div class="st-row"><span class="st-l">Взети заеми</span><span class="st-n"></span><b class="st-s">${e(eur(M.loans))}</b></div>` : ''}
     </section>
     <section class="block st"><h2>${acc('debts', `Дългове · ${eur(debts.reduce((t, r) => t + r.left, 0))}`)}</h2>${!open.debts ? '' : `
@@ -1801,15 +1806,15 @@ function finPopHtml() {
     body = D.types.map(t => `<div class="mat-in"><label for="fc-${t.id}">${e(t.name)}</label><input class="field" id="fc-${t.id}" data-cost="${t.id}" inputmode="decimal" value="${e(C.vals[t.id] != null ? C.vals[t.id] : '')}" autocomplete="off"></div>`).join('')
       + `<p class="err" role="alert">${e(C.err || '')}</p>`;
   } else {
-    const E = UI.finEdit, isIn = E.kind === 'in'; title = isIn ? (E.id ? 'Приход' : 'Нов приход') : (E.id ? 'Разход' : 'Нов разход'); btn = 'Запази'; act = 'fin-save';
+    const E = UI.finEdit, isIn = E.kind === 'in', own = E.kind === 'own'; title = own ? 'Лично' : isIn ? (E.id ? 'Приход' : 'Нов приход') : (E.id ? 'Разход' : 'Нов разход'); btn = 'Запази'; act = 'fin-save';
     const chip = (a, v, l, on) => `<button class="chip" data-act="${a}" data-v="${e(v)}" aria-pressed="${on}">${e(l)}</button>`;
     body = `<label class="lbl" for="fin-amount">Сума (€)</label><input class="field" id="fin-amount" inputmode="decimal" value="${e(E.amount)}" autocomplete="off">
-      <span class="lbl">Категория</span><div class="chips">${(isIn ? FIN_IN : FIN_CATS).map(c => chip('fin-pick-cat', c, c, E.category === c)).join('')}</div>
+      ${own ? '' : `<span class="lbl">Категория</span><div class="chips">${(isIn ? FIN_IN : FIN_CATS).map(c => chip('fin-pick-cat', c, c, E.category === c)).join('')}</div>`}
       ${!isIn && E.category === 'Кредити' && UI.fin.debts.length ? `<span class="lbl">Към кого</span><div class="chips">${debtsSorted().map(r => chip('fin-pick-debt', r.d.id, r.d.name, E.debt === r.d.id)).join('')}</div>` : ''}
       <label class="lbl" for="fin-date">Дата</label><input class="field" id="fin-date" type="date" value="${e(E.date)}">
       <label class="lbl" for="fin-note">Бележка</label><input class="field" id="fin-note" value="${e(E.note)}" autocomplete="off">
-      <span class="lbl">Марка</span><div class="chips">${chip('fin-pick-brand', '', 'Общо', !E.brand)}${chip('fin-pick-brand', 'Slash', 'Slash', E.brand === 'Slash')}${chip('fin-pick-brand', 'Meivi', 'Meivi', E.brand === 'Meivi')}</div>
-      ${isIn ? '' : `<label class="check"><input type="checkbox" id="fin-monthly" ${E.monthly ? 'checked' : ''}>Всеки месец</label>`}
+      ${own ? '' : `<span class="lbl">Марка</span><div class="chips">${chip('fin-pick-brand', '', 'Общо', !E.brand)}${chip('fin-pick-brand', 'Slash', 'Slash', E.brand === 'Slash')}${chip('fin-pick-brand', 'Meivi', 'Meivi', E.brand === 'Meivi')}</div>`}
+      ${isIn || own ? '' : `<label class="check"><input type="checkbox" id="fin-monthly" ${E.monthly ? 'checked' : ''}>Всеки месец</label>`}
       ${E.id && E.monthly ? `<div class="actions"><button class="btn ghost" data-act="fin-stop">${E.ended ? 'Пусни отново' : 'Спри след този месец'}</button></div>` : ''}
       ${E.id ? `<div class="actions"><button class="btn danger" data-act="fin-del">${UI.armed === 'fin:' + E.id ? 'Натисни пак, за да изтриеш' : isIn ? 'Изтрий прихода' : 'Изтрий разхода'}</button></div>` : ''}
       <p class="err" role="alert">${e(E.err || '')}</p>`;
@@ -2650,9 +2655,9 @@ document.addEventListener('click', async ev => {
     case 'fin-acc': UI.finOpen = { ...(UI.finOpen || {}), [v]: !(UI.finOpen || {})[v] }; return render();
     case 'fin-cat': UI.finCat = UI.finCat === v ? null : v; return render();
     case 'fin-new': { const k = UI.finMonth || ym(new Date()), today = new Date(), t = `${ym(today)}-${String(today.getDate()).padStart(2, '0')}`;
-      UI.finEdit = { id: null, kind: v === 'in' ? 'in' : 'out', amount: '', category: '', debt: null, date: k === ym(today) ? t : `${k}-01`, note: '', brand: '', monthly: false, ended: null, err: '' }; return renderPop(); }
+      UI.finEdit = { id: null, kind: v === 'in' ? 'in' : v === 'own' ? 'own' : 'out', amount: '', category: v === 'own' ? FIN_OWN : '', debt: null, date: k === ym(today) ? t : `${k}-01`, note: '', brand: '', monthly: false, ended: null, err: '' }; return renderPop(); }
     case 'fin-edit': { const x = UI.fin.expenses.find(r => r.id === id); if (!x) return;
-      UI.finEdit = { id, kind: finIn(x) ? 'in' : 'out', amount: priceInput(Number(x.amount)), category: x.category, debt: x.debt_id || null, date: x.spent_on, note: x.note || '', brand: x.brand || '', monthly: !!x.monthly, ended: x.ended_on || null, err: '' }; return renderPop(); }
+      UI.finEdit = { id, kind: finIn(x) ? 'in' : x.category === FIN_OWN && !x.monthly ? 'own' : 'out', amount: priceInput(Number(x.amount)), category: x.category, debt: x.debt_id || null, date: x.spent_on, note: x.note || '', brand: x.brand || '', monthly: !!x.monthly, ended: x.ended_on || null, err: '' }; return renderPop(); }
     case 'fin-pick-cat': UI.finEdit.category = v; return renderPop();
     case 'fin-pick-debt': UI.finEdit.debt = UI.finEdit.debt === v ? null : v; return renderPop();
     case 'fin-debt': { const d = id && UI.fin.debts.find(x => x.id === id), left = d ? Math.round(debtLeft(d) * 100) / 100 : null;

@@ -58,6 +58,14 @@ with sync_playwright() as p:
         for k in ('due',): page.evaluate(f"document.querySelector('[data-act=fin-acc][data-v={k}]').click()"); page.wait_for_timeout(120)
         print('  months:', page.locator('section:has([data-v=months]) tbody tr').all_inner_texts()[-2:])
         page.screenshot(path=SHOTS + f'finance-{width}.png', full_page=True)
+        # the owner's own spending: short form, in the profit but not in "От работата"
+        page.click('[data-act=fin-new][data-v=own]'); page.wait_for_timeout(200)
+        print('  own form:', page.locator('#pop .who').inner_text(), '| chips:', page.locator('#pop .chip').count(), '| monthly box:', page.locator('#fin-monthly').count())
+        page.fill('#fin-amount', '40'); page.fill('#fin-note', 'Храна'); page.screenshot(path=SHOTS + f'finance-own-{width}.png'); page.click('[data-act=fin-save]'); page.wait_for_timeout(400)
+        print('  split after own 40 (work 203, own 40, profit 63):', [t.replace('\n', ' | ') for t in page.locator('.fin-split .st-row').all_inner_texts()], '|', tiles()[-1][:22])
+        page.screenshot(path=SHOTS + f'finance-own-list-{width}.png', full_page=True)
+        page.click('.fin-ex:has-text("Храна")'); page.wait_for_timeout(200); print('  own edit:', page.locator('#pop .who').inner_text(), '| chips:', page.locator('#pop .chip').count())
+        page.click('[data-act=fin-del]'); page.click('[data-act=fin-del]'); page.wait_for_timeout(400)
         # debts: a list with what is left; an instalment tied to a debt takes it down
         page.evaluate("document.querySelector('[data-act=fin-acc][data-v=debts]').click()"); page.wait_for_timeout(150)
         for name, left, monthly, urgent in (('Банка', '1000', '100', False), ('Приятел', '500', '', True)):
