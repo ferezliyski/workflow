@@ -73,7 +73,9 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - Finishing a stage also finishes the earlier ones; undoing one undoes the later ones.
   - "Custom task": a product name typed by hand, with the stages picked by hand.
 - **T-shirts and hoodies:**
-  - Oversize Slash XS–2XL (Slash and Meivi oversize are different products).
+  - The names in the orders are our own ("Мъжка Meivi"…), not the blank's model; the model is in `product_types.model` and is shown only in "Склад" under the name (6.12.2026). Now: Oversize Slash = Stanley and Stella Blaster 2.0, Oversize Meivi = Rolly Bull, Мъжка Meivi = Rolly Stafford, Дамска Meivi = Rolly Capri. If the owner says a product now uses another blank, swap them: the new model goes behind the product's name, the old one moves to "Други тениски" with what is on the shelf.
+  - "Други тениски" (`grp`, 6.12.2026): blanks used only in special cases, picked in manual orders like any t-shirt and counted in the stock the same way: Rolly Chow XS–3XL, Creator 2.0 (Stanley and Stella) 2XS–3XL, Rolly Stafford kids and Rolly Extreme kids 3/4–11/12. No designs in the catalogue for them.
+  - Oversize Slash 2XS–3XL (Slash and Meivi oversize are different products).
   - Oversize Meivi XS–3XL (3XL added 6.12.2026; sizes live only in `product_types.sizes`).
   - Мъжка/Дамска Meivi S–3XL.
   - Худи XS–3XL.
