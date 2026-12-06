@@ -252,6 +252,12 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .block.st h2{margin:10px 0 2px}
 .tiles.three{grid-template-columns:1fr 1fr}
 .tiles.three .tile:last-child{grid-column:1 / -1}
+.tile.fin-prof{flex-direction:row;justify-content:space-between;align-items:center;gap:10px}
+.fin-prof .fp-l{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fin-prof .fp-r{display:grid;grid-template-columns:auto auto;gap:4px 10px;align-items:baseline;justify-content:end;text-align:right}
+.fin-prof .fp-r span{font-size:11.5px;font-weight:600}
+.tile.fin-prof .fp-r b{font-size:13.5px;font-weight:800;color:var(--ink);white-space:nowrap}
+@media (max-width:479px){.tile.fin-prof{flex-direction:column;align-items:stretch}.fin-prof .fp-r{justify-content:space-between;text-align:left;border-top:1px solid var(--line);padding-top:8px}.fin-prof .fp-r b{text-align:right}}
 .tile.pos b{color:var(--next)}
 .tile.neg b,td.neg{color:var(--accent)}
 .block h2 .link{font-size:13px;font-weight:600}
@@ -1732,7 +1738,7 @@ function viewFinance() {
     <div class="tiles three">
       ${tile('Приходи', eur(M.income), '')}
       ${tile('Разходи', eur(M.spent), '')}
-      ${tile('Печалба', eur(M.profit), M.income > 0 ? `${Math.round(M.profit / M.income * 100)}% от приходите` : '', M.profit < 0 ? 'neg' : 'pos')}
+      <div class="tile fin-prof ${M.profit < 0 ? 'neg' : 'pos'}"><div class="fp-l"><span>Печалба</span><b>${e(eur(M.profit))}</b>${M.income > 0 ? `<small>${Math.round(M.profit / M.income * 100)}% от приходите</small>` : ''}</div>${key !== nowKey ? '' : `<div class="fp-r"><span>Неизпратени · ${wait.length}</span><b>${e(eur(sumPrice(wait)))}</b><span>Изпратени, невзети · ${road.length}</span><b>${e(eur(sumPrice(road)))}</b></div>`}</div>
     </div>
     <section class="block st fin-split">
       <div class="st-row ${M.work < 0 ? 'gone' : 'taken'}"><span class="st-l">От работата</span><span class="st-n"></span><b class="st-s ${M.work < 0 ? 'neg' : ''}">${e(eur(M.work))}</b></div>
