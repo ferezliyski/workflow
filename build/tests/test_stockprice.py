@@ -31,7 +31,7 @@ with sync_playwright() as p:
         page.click('.bar .tab:has-text("Склад")'); page.wait_for_timeout(500)
         print(theme, width, 'shelf:', page.locator('.shelf').inner_text().replace('\n', ' '), '| groups:', heads()[:2])
         # a material: 4 boxes × 12,50
-        tap('[data-act=stock-grp][data-v="Книги и албуми"]'); page.locator('.mat-row').first.click(); page.wait_for_timeout(200)
+        tap('[data-act=stock-grp][data-v="Книги и албуми"]'); page.locator('.mat-name').first.click(); page.wait_for_timeout(200)
         print('  material window labels:', page.locator('#pop .lbl').all_inner_texts())
         page.fill('#mat-price', '12,50'); page.screenshot(path=SHOTS + f'price-mat-{width}.png'); page.click('[data-act=mat-save]'); page.wait_for_timeout(500)
         print('  Мукава 4 × 12,50 = 50:', heads()[1], '| shelf:', page.locator('.shelf b').inner_text())
@@ -52,6 +52,6 @@ with sync_playwright() as p:
     page.evaluate("__db.stock_prices = [{ key: 'm:m1', price: 12.5 }, { key: 't:t0:S', price: 5 }]")
     page.click('.bar .tab:has-text("Склад")'); page.wait_for_timeout(500)
     page.evaluate("document.querySelector('[data-act=stock-grp][data-v=\"Дрехи\"]').click()"); page.wait_for_timeout(200); page.evaluate("document.querySelector('[data-act=stock-acc]').click()"); page.wait_for_timeout(200)
-    page.evaluate("document.querySelector('[data-act=stock-grp][data-v=\"Книги и албуми\"]').click()"); page.wait_for_timeout(200); page.locator('.mat-row').first.click(); page.wait_for_timeout(200)
+    page.evaluate("document.querySelector('[data-act=stock-grp][data-v=\"Книги и албуми\"]').click()"); page.wait_for_timeout(200); page.locator('.mat-name').first.click(); page.wait_for_timeout(200)
     print('member: shelf', page.locator('.shelf').count(), '| price buttons', page.locator('[data-act=price-open]').count(), '| price field', page.locator('#mat-price').count(), '| sums in headers', page.locator('[data-act=stock-grp] small').count(), '| € on the page:', '€' in page.inner_text('main'))
     print('errors:', errs); b.close()
