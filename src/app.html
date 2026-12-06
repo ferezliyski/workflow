@@ -1341,9 +1341,9 @@ const matOrdered = m => !m.per_qty ? 0 : D.orders.filter(o => !o.waybill_at && !
   const t = typeOfItem(it); if (!t || t.id !== m.per_type) return k;
   const st = stagesOf(it).find(x => x.stage_key === m.per_stage); return st && !st.done_at ? k + m.per_qty * (it.qty || 1) : k; }, 0), 0);
 // What the stock is worth (owner only): the buying price of one unit, in whatever it is counted (piece, box, sheet).
-// UI.mat.prices: 'm:<material id>' or 't:<clothes model id>:<size>' → price. Shown, and one row in "Финанси"; used in no other sum.
+// UI.mat.prices: 'm:<material id>' or 't:<clothes model id>:<size>:<colour>' → price (black and white, and the big sizes, cost differently). Shown, and one row in "Финанси"; used in no other sum.
 const stockPrice = key => UI.mat && UI.mat.prices ? UI.mat.prices[key] : null;
-const teeValue = t => (D.stock || []).filter(r => r.product_type_id === t.id && r.qty > 0).reduce((a, r) => a + r.qty * (stockPrice(`t:${t.id}:${r.size}`) || 0), 0);
+const teeValue = t => (D.stock || []).filter(r => r.product_type_id === t.id && r.qty > 0).reduce((a, r) => a + r.qty * (stockPrice(`t:${t.id}:${r.size}:${r.color}`) || 0), 0);
 const matValue = m => m.qty > 0 ? m.qty * (stockPrice('m:' + m.id) || 0) : 0;
 const groupValue = g => g === 'Дрехи' ? D.types.filter(t => t.is_tshirt).reduce((a, t) => a + teeValue(t), 0) : (UI.mat && UI.mat.list ? UI.mat.list : []).filter(m => matGrp(m) === g).reduce((a, m) => a + matValue(m), 0);
 const shelfValue = () => STOCK_GROUPS.reduce((a, g) => a + groupValue(g), 0);
@@ -1475,7 +1475,8 @@ function matPopHtml() {
       ${E.id ? `<div class="actions"><button class="btn danger" data-act="mat-del">${UI.armed === 'mat:' + E.id ? 'Натисни пак, за да изтриеш' : 'Изтрий материала'}</button></div>` : ''}`;
   } else if (E.mode === 'prices') {
     const t = D.types.find(x => x.id === E.typeId); title = 'Цени · ' + t.name; btn = 'Запази';
-    body = t.sizes.map(sz => `<div class="mat-in"><label for="pz-${e(sz)}">${e(sz)}</label><input class="field" id="pz-${e(sz)}" data-mat="${e(sz)}" inputmode="decimal" value="${e(E.vals[sz] != null ? E.vals[sz] : '')}" autocomplete="off"></div>`).join('');
+    body = t.colors.map((c, ci) => `<p class="fin-sub" ${ci ? '' : 'style="margin-top:0"'}>${e(c)}</p>` + t.sizes.map(sz => { const k = sz + ':' + c;
+      return `<div class="mat-in"><label for="pz-${e(k)}">${e(sz)}</label><input class="field" id="pz-${e(k)}" data-mat="${e(k)}" inputmode="decimal" value="${e(E.vals[k] != null ? E.vals[k] : '')}" autocomplete="off"></div>`; }).join('')).join('');
   } else {
     title = E.mode === 'load' ? 'Зареждане' : E.mode === 'take' ? 'Изразходвано' : 'Инвентаризация'; btn = E.mode === 'load' ? 'Добави към наличностите' : E.mode === 'take' ? 'Извади от наличностите' : 'Запази наличностите';
     body = M.list.filter(m => matGrp(m) === E.grp).map(m => `<div class="mat-in"><label for="mi-${m.id}">${e(m.name)}</label><input class="field" id="mi-${m.id}" data-mat="${m.id}" inputmode="numeric" value="${e(E.vals[m.id] != null ? E.vals[m.id] : '')}" autocomplete="off"></div>`).join('');
@@ -1516,9 +1517,9 @@ async function saveMaterial() {
       toast(E.id ? 'Запазено' : 'Материалът е добавен');
     } else if (E.mode === 'prices') {
       const t = D.types.find(x => x.id === E.typeId), rows = [];
-      for (const sz of t.sizes) { const raw = String(E.vals[sz] == null ? '' : E.vals[sz]).trim(), n = raw === '' ? null : numIn(raw);
+      for (const c of t.colors) for (const sz of t.sizes) { const k = sz + ':' + c, raw = String(E.vals[k] == null ? '' : E.vals[k]).trim(), n = raw === '' ? null : numIn(raw);
         if (n != null && !(n >= 0)) { E.err = 'Пиши само числа.'; return renderPop(); }
-        rows.push({ key: `t:${t.id}:${sz}`, price: n == null ? null : Math.round(n * 100) / 100 }); }
+        rows.push({ key: `t:${t.id}:${k}`, price: n == null ? null : Math.round(n * 100) / 100 }); }
       E.busy = true; renderPop();
       await api.savePrices(rows); toast('Запазено');
     } else {
@@ -2990,7 +2991,7 @@ document.addEventListener('click', async ev => {
     case 'photo-list': UI.photoList = !!v; if (v) { UI.noSize = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
     case 'mat-new': UI.matEdit = { mode: 'item', id: null, grp: v, name: '', low: '', err: '' }; return renderPop();
     case 'mat-edit': { const m = UI.mat.list.find(x => x.id === id); if (!m) return; const pr = stockPrice('m:' + id); UI.matEdit = { mode: 'item', id, name: m.name, low: m.low ? String(m.low) : '', price: pr != null ? priceInput(pr) : '', err: '' }; return renderPop(); }
-    case 'price-open': { const t = D.types.find(x => x.id === id); if (!t || !isAdmin()) return; const vals = {}; t.sizes.forEach(sz => { const pr = stockPrice(`t:${t.id}:${sz}`); if (pr != null) vals[sz] = priceInput(pr); }); UI.matEdit = { mode: 'prices', typeId: id, vals, err: '' }; return renderPop(); }
+    case 'price-open': { const t = D.types.find(x => x.id === id); if (!t || !isAdmin()) return; const vals = {}; t.colors.forEach(c => t.sizes.forEach(sz => { const pr = stockPrice(`t:${t.id}:${sz}:${c}`); if (pr != null) vals[sz + ':' + c] = priceInput(pr); })); UI.matEdit = { mode: 'prices', typeId: id, vals, err: '' }; return renderPop(); }
     case 'mat-open': { const vals = {}, g = b.dataset.g; if (v === 'count') UI.mat.list.filter(m => matGrp(m) === g).forEach(m => { vals[m.id] = String(m.qty); }); UI.matEdit = { mode: v, grp: g, vals, err: '' }; return renderPop(); }
     case 'mat-step': { const m = UI.mat && UI.mat.list ? UI.mat.list.find(x => x.id === id) : null; if (!m) return;
       const d = Number(v); m.qty += d; STEP[id] = (STEP[id] || 0) + d; clearTimeout(stepTimer); stepTimer = setTimeout(flushSteps, 700); return render(); }

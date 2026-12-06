@@ -35,13 +35,13 @@ with sync_playwright() as p:
         print('  material window labels:', page.locator('#pop .lbl').all_inner_texts())
         page.fill('#mat-price', '12,50'); page.screenshot(path=SHOTS + f'price-mat-{width}.png'); page.click('[data-act=mat-save]'); page.wait_for_timeout(500)
         print('  Мукава 4 × 12,50 = 50:', heads()[1], '| shelf:', page.locator('.shelf b').inner_text())
-        # clothes: S 5,00 and 2XL 6,50 → 12 × 5 + 3 × 6,5 = 79,50
+        # clothes, a price per size and colour: black S 5,00 × 10, black 2XL 6,50 × 3, white S 4,00 × 2 = 77,50
         tap('[data-act=stock-grp][data-v="Дрехи"]'); tap('[data-act=stock-acc]')
         page.click('[data-act=price-open]'); page.wait_for_timeout(200); print('  prices window:', page.locator('#pop .who').inner_text(), page.locator('#pop .mat-in label').all_inner_texts())
-        page.fill('#pop [data-mat="S"]', '5'); page.fill('#pop [data-mat="2XL"]', '6,50'); page.screenshot(path=SHOTS + f'price-tees-{width}.png'); page.click('[data-act=mat-save]'); page.wait_for_timeout(500)
-        print('  model (79,50):', page.locator('.price-row').first.inner_text().replace('\n', ' '), '| Дрехи:', heads()[0], '| shelf (129,50):', page.locator('.shelf b').inner_text())
+        page.fill('#pop [data-mat="S:Черна"]', '5'); page.fill('#pop [data-mat="2XL:Черна"]', '6,50'); page.fill('#pop [data-mat="S:Бяла"]', '4'); page.screenshot(path=SHOTS + f'price-tees-{width}.png'); page.click('[data-act=mat-save]'); page.wait_for_timeout(500)
+        print('  model (77,50):', page.locator('.price-row').first.inner_text().replace('\n', ' '), '| Дрехи:', heads()[0], '| shelf (127,50):', page.locator('.shelf b').inner_text())
         page.screenshot(path=SHOTS + f'price-stock-{width}.png', full_page=True)
-        page.click('[data-act=price-open]'); page.wait_for_timeout(200); print('  kept:', page.input_value('#pop [data-mat="S"]'), page.input_value('#pop [data-mat="2XL"]'), '| empty:', repr(page.input_value('#pop [data-mat="M"]'))); page.click('#pop .pop-x'); page.wait_for_timeout(150)
+        page.click('[data-act=price-open]'); page.wait_for_timeout(200); print('  kept:', page.input_value('#pop [data-mat="S:Черна"]'), page.input_value('#pop [data-mat="S:Бяла"]'), '| empty:', repr(page.input_value('#pop [data-mat="M:Черна"]'))); page.click('#pop .pop-x'); page.wait_for_timeout(150)
         # a new material with a price at once
         tap('[data-act=stock-grp][data-v="Опаковки"]'); page.click('[data-act=mat-new][data-v="Опаковки"]'); page.wait_for_timeout(200); page.fill('#mat-name', 'Кутия'); page.fill('#mat-price', '0,40'); page.click('[data-act=mat-save]'); page.wait_for_timeout(500)
         print('  new material price saved:', page.evaluate("(__db.stock_prices || []).filter(r => r.key.startsWith('m:')).map(r => r.price)"))
@@ -49,7 +49,7 @@ with sync_playwright() as p:
         print('  Финанси:', [t.replace('\n', ' | ') for t in page.locator('.fin-split .st-row').all_inner_texts()][-1])
         print('  overflow:', page.evaluate("document.documentElement.scrollWidth > window.innerWidth")); print('errors:', errs); b.close()
     b, page, errs = start(p, 'u2', 'light', 390)
-    page.evaluate("__db.stock_prices = [{ key: 'm:m1', price: 12.5 }, { key: 't:t0:S', price: 5 }]")
+    page.evaluate("__db.stock_prices = [{ key: 'm:m1', price: 12.5 }, { key: 't:t0:S:Черна', price: 5 }]")
     page.click('.bar .tab:has-text("Склад")'); page.wait_for_timeout(500)
     page.evaluate("document.querySelector('[data-act=stock-grp][data-v=\"Дрехи\"]').click()"); page.wait_for_timeout(200); page.evaluate("document.querySelector('[data-act=stock-acc]').click()"); page.wait_for_timeout(200)
     page.evaluate("document.querySelector('[data-act=stock-grp][data-v=\"Книги и албуми\"]').click()"); page.wait_for_timeout(200); page.locator('.mat-name').first.click(); page.wait_for_timeout(200)
