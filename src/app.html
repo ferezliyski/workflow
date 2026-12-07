@@ -646,6 +646,12 @@ function phoneKey(p) {
 const otherOrders = o => { const k = phoneKey(o.phone); return k ? D.history.filter(h => h.id !== o.id && phoneKey(h.phone) === k).sort((a, b) => b.num - a.num) : []; };
 // other orders of the same customer that are still with us (not sent, not cancelled): to be seen at once, so they are made and sent together
 const twins = o => o.waybill_at || o.cancelled_at ? [] : otherOrders(o).filter(h => !h.waybill_at && !h.cancelled_at);
+// a list with the open orders of one customer next to each other: each one is pulled up under the first of them, the rest of the order is kept
+const together = list => { const out = [], seen = new Set();
+  list.forEach((o, i) => { if (seen.has(o.id)) return; out.push(o); seen.add(o.id);
+    const k = !o.waybill_at && !o.cancelled_at && phoneKey(o.phone); if (!k) return;
+    for (let j = i + 1; j < list.length; j++) { const h = list[j]; if (!seen.has(h.id) && !h.waybill_at && !h.cancelled_at && phoneKey(h.phone) === k) { out.push(h); seen.add(h.id); } } });
+  return out; };
 const twinTxt = n => `👥 Още ${n} ${n === 1 ? 'поръчка' : 'поръчки'}`;
 const star = o => otherOrders(o).length ? '<span class="star" title="Поръчвал е и преди" aria-label="Поръчвал е и преди">★</span>' : '';
 const money = v => v == null || v === '' ? '' : `${Number(v).toFixed(2).replace('.', ',')} €`;
@@ -1248,7 +1254,7 @@ function viewOrders() {
     if (!waiting.length) UI.noSize = false;
     else return `<button class="link back" data-act="nosize" data-v="">← Поръчки</button>
       <div class="top"><h1>Чакат размер <span class="h-n">(${waiting.length})</span></h1><button class="fbtn" data-act="tab" data-v="stock" data-g="Дрехи">Наличности</button></div>
-      ${waiting.map(cardHtml).join('')}`;
+      ${together(waiting).map(cardHtml).join('')}`;
   }
   const shoot = activeOrders().filter(atShoot);
   if (UI.photoList) {
@@ -1281,7 +1287,7 @@ function viewOrders() {
     ${onHold.length ? `<button class="nosize-btn held" data-act="held-list" data-v="1">📞 Задържани (${onHold.length})<span>Виж ›</span></button>` : ''}
     ${f.prods.length > 1 || UI.prod !== 'all' ? `<div class="scroll" id="pcar">${car('all', 'Всички', f.all.length)}${f.prods.map(n => car(n, n, f.prodCounts[n] || 0)).join('')}</div>` : ''}
     ${listPills ? `<div class="pills on-list">${listPills}<span class="fnow-n">${f.shown.length} от ${f.everything.length}</span></div>` : ''}
-    ${f.shown.length ? f.shown.map(cardHtml).join('') : `<p class="empty">${f.everything.length ? 'Няма поръчки за този избор.' : 'Още няма поръчки. Натисни „Нова поръчка“, за да въведеш първата.'}</p>`}`}</div>`;
+    ${f.shown.length ? together(f.shown).map(cardHtml).join('') : `<p class="empty">${f.everything.length ? 'Няма поръчки за този избор.' : 'Още няма поръчки. Натисни „Нова поръчка“, за да въведеш първата.'}</p>`}`}</div>`;
 }
 
 function viewSummary() {
@@ -1343,7 +1349,7 @@ function viewDone() {
   const shown = list.filter(o => hit(o, UI.shipF));
   return `<div class="top"><h1>Готови <span class="h-n">(${toSend.length + sent.length})</span></h1></div>
     <div class="seg">${seg('send', 'За изпращане', toSend.length)}${seg('sent', 'Завършени', sent.length)}</div>${row}
-    ${shown.length ? shown.map(cardHtml).join('') : `<p class="empty" style="padding:14px 8px 24px">${mode === 'send' ? 'Няма опаковани поръчки за изпращане.' : 'Още няма завършени поръчки.'}</p>`}`;
+    ${shown.length ? together(shown).map(cardHtml).join('') : `<p class="empty" style="padding:14px 8px 24px">${mode === 'send' ? 'Няма опаковани поръчки за изпращане.' : 'Още няма завършени поръчки.'}</p>`}`;
 }
 
 // Stock groups counted by hand (table materials, column grp); "Дрехи" is the automatic one. A material with a recipe
