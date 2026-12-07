@@ -487,7 +487,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261207-1722';
+const VERSION = '20261207-1730';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1101,8 +1101,8 @@ function renderPop() {
 
 // Products can be grouped (all t-shirt models sit under "Тениски")
 const typeOfItem = it => D.types.find(t => t.id === it.product_type_id) || D.types.find(t => t.name === it.name);
-// product groups of the orders list: all t-shirt cuts of a brand are one group ("Slash тениски", "Meivi тениски")
-const grpName = t => t.grp === 'Тениски' ? (/Slash/.test(t.name) ? 'Slash тениски' : 'Meivi тениски') : (t.grp || t.name);
+// product groups of the orders list: all the usual t-shirt cuts are one group ("Тениски"), the special blanks another ("Други тениски")
+const grpName = t => t.grp || t.name;
 const groupOf = it => { const t = typeOfItem(it); return t ? grpName(t) : it.name; };
 // Stock of blanks. D.stock = rows { product_type_id, size, color, qty } (qty = what is on the shelf).
 // Stock starts at 0 for every t-shirt type.
@@ -1419,8 +1419,8 @@ function storeHead(mode, right) {
   return `<div class="top" style="min-height:34px"><h1>Склад</h1>${right || ''}</div>
     <div class="seg">${chip('stock', 'Наличности')}${chip('returns', `Returns (${(D.returns || []).filter(r => !r.used_at).length})`)}</div>`;
 }
-// the caption over a run of clothes models in the stock: Slash, Meivi, Други (a model with no group, e.g. the hoodie, is captioned by its own name)
-const teeCap = t => grpName(t).replace(/ тениски$/, '');
+// the caption over a run of clothes models in the stock: Тениски, Худи, Други (a model with no group, e.g. the hoodie, is captioned by its own name)
+const teeCap = t => grpName(t).replace(/^Други тениски$/, 'Други');
 function viewStock() {
   const admin = isAdmin();
   if (UI.stockSort && UI.mat && UI.mat.list) return viewStockSort();
@@ -1898,7 +1898,7 @@ function viewFinance() {
   const road = live.filter(h => shipGroup(h) === 'road'), wait = live.filter(h => shipGroup(h) === 'wait');
   const tile = (label, value, sub, cls) => `<div class="tile ${cls || ''}"><span>${e(label)}</span><b>${e(value)}</b>${sub ? `<small>${e(sub)}</small>` : ''}</div>`;
   const row = (cls, label, n, sum) => `<div class="st-row ${cls}"><span class="st-l">${e(label)}</span><span class="st-n">${n}</span><b class="st-s">${e(eur(sum))}</b></div>`;
-  const byBrand = ['Slash', 'Meivi'].map(b => ({ b, l: M.taken.filter(h => h.brand === b) })).filter(x => x.l.length);
+  const byBrand = opts('brand').map(x => x.value).map(b => ({ b, l: M.taken.filter(h => h.brand === b) })).filter(x => x.l.length);
   const sent = M.taken.length + M.back.length;
   // expenses of the month by category; the returned parcels are counted by themselves when a cost per return is set
   const group = (names, list) => names.concat([...new Set(list.map(x => x.category))].filter(c => !names.includes(c))).map(c => ({ c, l: list.filter(x => x.category === c) })).filter(x => x.l.length);
@@ -1989,7 +1989,7 @@ function finPopHtml() {
       ${!isIn && E.category === 'Кредити' && UI.fin.debts.length ? `<span class="lbl">Към кого</span><div class="chips">${debtsSorted().map(r => chip('fin-pick-debt', r.d.id, r.d.name, E.debt === r.d.id)).join('')}</div>` : ''}
       <label class="lbl" for="fin-date">Дата</label><input class="field" id="fin-date" type="date" value="${e(E.date)}">
       <label class="lbl" for="fin-note">Бележка</label><input class="field" id="fin-note" value="${e(E.note)}" autocomplete="off">
-      ${own ? '' : `<span class="lbl">Марка</span><div class="chips">${chip('fin-pick-brand', '', 'Общо', !E.brand)}${chip('fin-pick-brand', 'Slash', 'Slash', E.brand === 'Slash')}${chip('fin-pick-brand', 'Meivi', 'Meivi', E.brand === 'Meivi')}</div>`}
+      ${own || opts('brand').length < 2 ? '' : `<span class="lbl">Марка</span><div class="chips">${chip('fin-pick-brand', '', 'Общо', !E.brand)}${opts('brand').map(x => chip('fin-pick-brand', x.value, x.value, E.brand === x.value)).join('')}</div>`}
       ${isIn || own ? '' : `<label class="check"><input type="checkbox" id="fin-monthly" ${E.monthly ? 'checked' : ''}>Всеки месец</label>`}
       ${E.id && E.monthly ? `<div class="actions"><button class="btn ghost" data-act="fin-stop">${E.ended ? 'Пусни отново' : 'Спри след този месец'}</button></div>` : ''}
       ${E.id ? `<div class="actions"><button class="btn danger" data-act="fin-del">${UI.armed === 'fin:' + E.id ? 'Натисни пак, за да изтриеш' : isIn ? 'Изтрий прихода' : 'Изтрий разхода'}</button></div>` : ''}
@@ -2455,6 +2455,9 @@ function renderForm() {
   const sheet = $('#sheet');
   lockPage();
   if (!F) { sheet.innerHTML = ''; return; }
+  // one brand only: it is chosen by itself and the choice is not shown
+  const oneBrand = opts('brand').length === 1;
+  if (oneBrand) F.brand = opts('brand')[0].value;
   // keep the scroll position: redrawing the form must not jump back to the top
   const prev = sheet.querySelector('.sheet');
   const keepY = prev ? prev.scrollTop : 0;
@@ -2467,7 +2470,7 @@ function renderForm() {
     <p class="small phone-hint" id="f-phone-hint">${phoneHint(F.phone)}</p>
     <label class="lbl" for="f-recipient">Име за доставка</label><input class="field" id="f-recipient" value="${e(F.recipient)}" autocomplete="off">
     <label class="lbl" for="f-address">Адрес за доставка</label><textarea class="field" id="f-address" rows="2" autocomplete="off">${e(F.address)}</textarea>
-    <span class="lbl">Марка</span>${pick('f-brand', 'brand', F.brand)}
+    ${oneBrand ? '' : `<span class="lbl">Марка</span>${pick('f-brand', 'brand', F.brand)}`}
     <span class="lbl">Канал</span>${pick('f-channel', 'channel', F.channel)}
     ${F.brand === 'Meivi' && F.channel === 'TikTok' ? `<span class="lbl">TikTok акаунт</span>${pick('f-account', 'account', F.account)}` : ''}
     <span class="lbl">Продукти</span>
@@ -2505,7 +2508,7 @@ function addDraft() {
 async function saveOrder() {
   if (F.edit.typeId) { const m = addDraft(); if (m) { F.err = m; return renderForm(); } }
   if (!F.items.length) { F.err = 'Добави поне един продукт.'; return renderForm(); }
-  if (!F.brand || !F.channel) { F.err = 'Избери марка и канал.'; return renderForm(); }
+  if (!F.brand || !F.channel) { F.err = opts('brand').length === 1 ? 'Избери канал.' : 'Избери марка и канал.'; return renderForm(); }
   F.busy = true; F.err = ''; renderForm();
   try {
     await api.createOrder({

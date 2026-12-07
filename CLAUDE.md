@@ -6,9 +6,9 @@ Read HISTORY.md too: it has the history of the work and the open items.
 
 ## What this is
 
-An internal phone web app for a small company. The team is 4 people, soon 7–8. The company has two brands:
-- **Slash**: t-shirts.
-- **Meivi**: t-shirts, special books, mini albums, car ornaments, 3D pictures, numbers, hoodies.
+An internal phone web app for a small company. The team is 4 people, soon 7–8. The company has one brand, **Meivi**: t-shirts, hoodies, special books, mini albums, car ornaments, 3D pictures, numbers.
+
+**Slash is gone (7.12.2026).** The owner decided for good that the Slash shop will not exist and asked that it take no room anywhere in the app. Done: the brand option was deleted (there were no Slash orders), its 96 designs are switched off (`designs.active = false`, not deleted), its blank lives on as "Blaster 2.0" in "Други тениски" with its stock and prices, the brand choice is hidden wherever there is only one brand, and the t-shirt group is just "Тениски". The Shopify side (`shopify-webhook`, `shopify_event`) was never connected and is left asleep in the database; do not build on it. Older notes below that mention Slash are history. Not decided yet: moving the main Meivi t-shirts to Creator 2.0 / Blaster 2.0 (he will say when he is ready).
 
 The company also has a UV printer, a CO2 laser and a 3D printer.
 
@@ -64,7 +64,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
 ## Business rules
 
 - **Order source:**
-  - brand: Slash or Meivi;
+  - brand: Meivi only (the choice is hidden while there is one brand: the order form picks it by itself; the lists are still generic, `options` kind 'brand');
   - channel: TikTok, Instagram, Messenger, Viber, Сайт, Телефон;
   - account: for Meivi TikTok only (Meivi, Auto, Inlove, Zodiac).
 - **Products and stages:**
@@ -73,9 +73,8 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - Finishing a stage also finishes the earlier ones; undoing one undoes the later ones.
   - "Custom task": a product name typed by hand, with the stages picked by hand.
 - **T-shirts and hoodies:**
-  - The names in the orders are our own ("Мъжка Meivi"…), not the blank's model; the model is in `product_types.model` and is shown only in "Склад" under the name (6.12.2026). Now: Oversize Slash = Stanley and Stella Blaster 2.0, Oversize Meivi = Rolly Bull, Мъжка Meivi = Rolly Stafford, Дамска Meivi = Rolly Capri. If the owner says a product now uses another blank, swap them: the new model goes behind the product's name, the old one moves to "Други тениски" with what is on the shelf.
-  - "Други тениски" (`grp`, 6.12.2026): blanks used only in special cases, picked in manual orders like any t-shirt and counted in the stock the same way: Rolly Chow XS–3XL, Creator 2.0 (Stanley and Stella) 2XS–3XL, Rolly Stafford kids and Rolly Extreme kids 3/4–11/12. No designs in the catalogue for them.
-  - Oversize Slash 2XS–3XL (Slash and Meivi oversize are different products).
+  - The names in the orders are our own ("Мъжка Meivi"…), not the blank's model; the model is in `product_types.model` and is shown only in "Склад" under the name (6.12.2026). Now: Oversize Meivi = Rolly Bull, Мъжка Meivi = Rolly Stafford, Дамска Meivi = Rolly Capri. If the owner says a product now uses another blank, swap them: the new model goes behind the product's name, the old one moves to "Други тениски" with what is on the shelf.
+  - "Други тениски" (`grp`, 6.12.2026): blanks used only in special cases, picked in manual orders like any t-shirt and counted in the stock the same way: Rolly Chow XS–3XL, Creator 2.0 and Blaster 2.0 (Stanley and Stella, both 2XS–3XL; Blaster was "Oversize Slash" until 7.12.2026), Rolly Stafford kids and Rolly Extreme kids 3/4–11/12. No designs in the catalogue for them.
   - Oversize Meivi XS–3XL (3XL added 6.12.2026; sizes live only in `product_types.sizes`).
   - Мъжка/Дамска Meivi S–3XL.
   - Худи XS–3XL.
@@ -101,7 +100,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - An open order whose not-yet-pressed t-shirt matches a free return (same model, design, size, colour; oldest order first) shows "↩ Има в Returns" on its card, needs no blank and never waits for a size.
   - In the order, "↩ Вземи от Returns" links the return to the item and marks all its stages done (no blank is taken). "Върни" undoes it.
 - **Наличности has two levels** (6.12.2026, `UI.stockGrp` for the groups, `UI.stockOpen` for the clothes models; everything is closed until tapped):
-  - "Дрехи · n бр.": the t-shirt and hoodie models with the automatic counting described above; a small caption with a thick line starts each run of models (Slash, Meivi, Худи, Други; `teeCap`, 6.12.2026); "Зареждане" and "Брак" are inside the group.
+  - "Дрехи · n бр.": the t-shirt and hoodie models with the automatic counting described above; a small caption with a thick line starts each run of models (Тениски, Худи, Други; `teeCap`, 6.12.2026); "Зареждане" and "Брак" are inside the group.
   - "Книги и албуми (n)", "Плексиглас и МДФ (n)", "Филаменти (n)", "Опаковки (n)" (`MAT_GROUPS`, table `materials`, column `grp`): counted by hand. Inside a group: "+ Материал" (name, warning threshold), each hand-counted row has − and + next to its number (owner's idea, 6.12.2026: one tap = one piece; the number moves at once and the taps are saved together after a moment, `flushSteps`); "Зареждане" adds bigger numbers and "Инвентаризация" sets the counted numbers (stores the difference), both only for that group (a separate "Изразходвано" window lived for a few minutes and was replaced by the −); a tap on a row edits or deletes it; yellow under the threshold, red at 0 or below. No history lists. The owner counts paper and cardboard in boxes and leather in pieces (one piece or sheet makes several products, so there is no rule for them).
   - A material can have a recipe (`per_type`, `per_stage`, `per_qty`): it then goes out by itself and its row shows Налични / Поръчани / След like the t-shirts. The only one now: "Магнити", 2 per мини албум when "Сглобяване" is done (a database trigger; undoing the stage gives them back). "Поръчани" = albums in open orders whose "Сглобяване" is not done × 2 (`matOrdered`). A recipe is set only in the database, there is no screen for it.
   - Automatic use of packaging per order was discussed and dropped earlier (rules are not fixed).
@@ -123,7 +122,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
 - **Other features:**
   - search across all fields;
   - filters: stage, store, product, urgent, late, paid ("Платени", 7.12.2026: `paid` or `paid_manual`); the sections are titled "По етап", "По магазин", "По продукт" and their first choice is just "Всички" (owner's wording, 7.12.2026); "По етап" and "По продукт" are accordions, closed until tapped, showing the current choice (`UI.stageOpen`, `UI.prodOpen`); picking a choice closes the list;
-  - product row at the top of "Поръчки" (`#pcar`, 1.12.2026): a sideways-scrolling row of chips "Всички (n)" + one per product that has orders, with the count; all t-shirt cuts are one chip per brand ("Slash тениски", "Meivi тениски"; `grpName`). It sets the same product filter (`UI.prod`); a second tap on the chosen chip goes back to all. The row keeps its sideways position on re-render;
+  - product row at the top of "Поръчки" (`#pcar`, 1.12.2026): a sideways-scrolling row of chips "Всички (n)" + one per product that has orders, with the count; the usual t-shirt cuts are one chip "Тениски", the special blanks "Други тениски" (`grpName` = `product_types.grp`). It sets the same product filter (`UI.prod`); a second tap on the chosen chip goes back to all. The row keeps its sideways position on re-render;
   - mini albums by colour (7.12.2026, `albumSum`): when the chosen product is "Мини албум", a small row above the first card counts the albums in the shown orders by cover colour ("Черен 4", …; the shop writes "Цвят: …" in the product's note, an album without it counts as "Без цвят"). It follows the other filters;
   - age instead of the internal number (5.12.2026, owner: "този номер ми е абсолютно ненужен"): the card and the order header show how many days the order has been in ("Днес", then only the number: "1", "2"…, no "д"; `ageHtml`, Sofia days) in place of "#138": today blue, yesterday green, the day after yellow, then red. A sent order shows its entry date instead. The date is also at the end of the grey source text inside the order. The shop's own number ("Сайт #8119") stays; `orders.num` is still used in tasks, Returns and notices;
   - repeat-customer ★;
@@ -169,7 +168,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
 
 ## Roadmap (agreed, not done)
 
-1. **Shopify sync** for both stores (Slash, Meivi). The Slash side is built (18.11.2026); see `supabase/schema.md` → "Shopify sync".
+1. **Shop sync.** Slash/Shopify is dropped (7.12.2026, see the top); the points about Slash below are history only.
    - Still to do for Slash: the owner adds the webhooks in Shopify (Settings → Notifications → Webhooks, URL with `?shop=slash`; topics: Order creation, Order update, Order cancellation, Fulfillment creation, Fulfillment update, Product creation, Product update, Product deletion) and puts the signing secret in Supabase as `SHOPIFY_SECRET_SLASH`. Guide him step by step. Then test with a real order.
    - Meivi is NOT on Shopify any more: since 30.11.2026 meivi.bg is WordPress + WooCommerce. Its orders come through the Edge Function `meivi-order` (see `supabase/schema.md` → "Meivi shop" and `docs/meivi-vrazka-otgovor.md`). Built and live since 30.11.2026 (the shop side lives in the separate "MEIVI Claude" session; its notes for us are in `~/Desktop/MEIVI Claude/meivi-wp/docs/workflow-vrazka.md`). Car ornaments are not in the shop yet.
    - Decided 1.12.2026 for Meivi: the order completes when the shop marks it completed (see "End of the flow"). Slash (Shopify) does not do this yet. Open decisions: the same for Slash when izprati.bg adds tracking? What to do with orders paid online (now shown as "Платена", price still counts)?

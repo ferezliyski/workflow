@@ -37,8 +37,8 @@ with sync_playwright() as p:
         print(theme, width, 'row:', chips())
         print('  head:', page.inner_text('.top h1').replace('\n', ' '), '| cards:', len(cards()))
         page.screenshot(path=SHOTS + f'prodrow-{width}.png')
-        page.click('#pcar .chip:has-text("Meivi тениски")'); page.wait_for_timeout(250)
-        print('  Meivi тениски:', cards(), '| pills under the row:', page.locator('.pills.on-list').count(), '| Филтри:', page.inner_text('[data-act=filters]'))
+        page.click('#pcar .chip:has-text("Тениски")'); page.wait_for_timeout(250)
+        print('  Тениски:', cards(), '| pills under the row:', page.locator('.pills.on-list').count(), '| Филтри:', page.inner_text('[data-act=filters]'))
         # scroll the row, pick the last chip: the row must keep its place and the page must not move
         page.evaluate("document.querySelector('#pcar').scrollLeft = 9999"); x0 = page.evaluate("document.querySelector('#pcar').scrollLeft")
         page.locator('#pcar .chip').last.click(); page.wait_for_timeout(250)

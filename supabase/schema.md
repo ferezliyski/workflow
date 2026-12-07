@@ -99,6 +99,8 @@ Nothing in the finance sums comes from `orders`; they are shown there only for c
 
 ## Shopify sync
 
+**Not in use (7.12.2026):** the Slash shop was dropped for good. Nothing calls this; the brand option is deleted, the Slash designs are `active = false`, and the product type "Oversize Slash" became "Blaster 2.0" (grp 'Други тениски'). Left in place, asleep.
+
 - Edge Function `shopify-webhook` (source in `supabase/functions/shopify-webhook/`, deployed with verify_jwt off). URL: `https://aetwuxgetazirjnacnuu.supabase.co/functions/v1/shopify-webhook?shop=slash` (later `?shop=meivi`).
 - It checks the Shopify HMAC with the secret `SHOPIFY_SECRET_SLASH` / `SHOPIFY_SECRET_MEIVI` (Supabase → Edge Functions → Secrets; the signing secret from Shopify → Settings → Notifications → Webhooks). Without the secret it answers 401. Never put the secret in the repo.
 - Then it calls `public.shopify_event(brand, topic, payload)`:
