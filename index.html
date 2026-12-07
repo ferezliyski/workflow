@@ -263,6 +263,9 @@ a{color:var(--ink)}
 .frow-n{flex:none;font-size:12.5px;font-weight:700;color:var(--soft);font-variant-numeric:tabular-nums}
 .pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}
 .pills.on-list{margin:-4px 0 12px}
+.col-sum{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.col-sum span{padding:4px 9px;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:600;color:var(--soft)}
+.col-sum b{margin-left:3px;color:var(--ink);font-weight:800}
 .pill{appearance:none;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px 0 12px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font-size:12.5px;font-weight:700}
 .pill span{opacity:.7}
 .fnow-n{font-size:12.5px;color:var(--soft);margin-left:4px}
@@ -484,7 +487,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261207-0934';
+const VERSION = '20261207-0943';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1139,6 +1142,11 @@ const sizeWaitItems = o => o.packed_at || o.waybill_at ? [] : itemsOf(o).filter(
 const waitsSize = o => sizeWaitItems(o).length > 0;
 // at the photo shoot: out of the main list, in its own "За снимане" list, until every product is brought back
 const atShoot = o => !o.packed_at && !o.waybill_at && itemsOf(o).some(it => it.photo_at);
+// mini albums in the shown orders, counted by cover colour (the shop writes "Цвят: …" in the product's note): what leather to cut
+function albumSum(list) { const n = {};
+  list.forEach(o => itemsOf(o).forEach(it => { if (it.name !== 'Мини албум') return; const m = /Цвят:\s*([^·\n]+)/i.exec(it.note || ''), c = m ? m[1].trim() : 'Без цвят'; n[c] = (n[c] || 0) + (it.qty || 1); }));
+  const keys = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+  return keys.length ? `<div class="col-sum">${keys.map(c => `<span>${e(c)} <b>${n[c]}</b></span>`).join('')}</div>` : ''; }
 function filterData() {
   const everything = activeOrders().filter(o => !o.packed_at && !waitsSize(o) && !atShoot(o) && !held(o));
   // store filter first; everything below is counted within the chosen store
@@ -1300,6 +1308,7 @@ function viewOrders() {
     ${onHold.length ? `<button class="nosize-btn held" data-act="held-list" data-v="1">📞 Задържани (${onHold.length})<span>Виж ›</span></button>` : ''}
     ${f.prods.length > 1 || UI.prod !== 'all' ? `<div class="scroll" id="pcar">${car('all', 'Всички', f.all.length)}${f.prods.map(n => car(n, n, f.prodCounts[n] || 0)).join('')}</div>` : ''}
     ${listPills ? `<div class="pills on-list">${listPills}<span class="fnow-n">${f.shown.length} от ${f.everything.length}</span></div>` : ''}
+    ${UI.prod === 'Мини албум' ? albumSum(f.shown) : ''}
     ${f.shown.length ? together(f.shown).map(cardHtml).join('') : `<p class="empty">${f.everything.length ? 'Няма поръчки за този избор.' : 'Още няма поръчки. Натисни „Нова поръчка“, за да въведеш първата.'}</p>`}`}</div>`;
 }
 
