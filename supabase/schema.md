@@ -34,7 +34,7 @@ Snapshot of the live schema on 2026-11-18. The live database is the source of tr
 - **item_stages**: id, item_id, stage_key, name, kind, sort, done_at/by. Each item gets its own copy of its stages.
 - **order_notes**: id, order_id, body, author, created_at
 - **tasks**: id, title, note, due, urgent, assignee, created_by, order_id, done_at/by, created_at, updated_at
-- **leave_allowances** (user_id, year, days, carried), **leaves** (user_id, kind, start_date, end_date, note, status, …), **holidays** (day, name), **app_settings** (key, value; e.g. workweek)
+- **leave_allowances** (user_id, year, days, carried), **leaves** (user_id, kind, start_date, end_date, note, status, …), **holidays** (day, name), **app_settings** (key, value; e.g. workweek) Keys: `workweek`, `goal_day` (the owner's daily goal of new orders, shown in the statistics; 7.12.2026).
 - **private.settings**: holds `invite_code`. The value is secret: never print it or commit it.
 
 ## Access (RLS)

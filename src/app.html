@@ -291,6 +291,20 @@ button.prev-row{text-decoration:underline;text-underline-offset:3px;text-decorat
 .tile span{font-size:12px;font-weight:700;color:var(--soft)}
 .tile b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
 .tile small{font-size:12px;color:var(--soft)}
+.tile small i{font-style:normal;font-weight:800}
+.tile .q-up{color:var(--accent)}
+.tile .q-down,.tile.hit b{color:#2E9A55}
+.st-per{margin-bottom:14px;flex-wrap:nowrap}
+.st-per .chip{flex:1 1 auto;padding-left:8px;padding-right:8px}
+button.st-row.look-row{border-bottom:1px solid var(--line)}
+.look-list{padding:4px 0 10px 12px;border-bottom:1px solid var(--line)}
+.look-list .prev-row{padding:5px 0}
+.block.st.look{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.st-note{padding:6px 0 12px;font-size:13.5px;color:var(--soft)}
+.goal-in{padding:6px 0 12px}
+table.cmp th,table.cmp td{padding:9px 4px;font-size:13.5px;white-space:nowrap}
+table.cmp td.up{color:#2E9A55;font-weight:800}
+table.cmp td.down{color:var(--accent);font-weight:800}
 .block.st{padding:4px 12px}
 .block.st h2{margin:10px 0 2px}
 .tiles.three{grid-template-columns:1fr 1fr}
@@ -555,6 +569,7 @@ function realApi() {
     async addStock(rows) { ok(await sb.from('stock_moves').insert(rows)); },
     async removeStockMove(id) { ok(await sb.from('stock_moves').delete().eq('id', id)); },
     async workStats(from, to) { return ok(await sb.rpc('work_stats', { p_from: from, p_to: to })); },
+    async statsExtra(from, to) { const [w, st] = await Promise.all([sb.rpc('work_stats', { p_from: from, p_to: to }), sb.from('app_settings').select('*')]); return { rows: ok(w), settings: ok(st) }; },
     async loadLeave() {
       const [allowances, leaves, holidays, settings] = await Promise.all([
         sb.from('leave_allowances').select('*'), sb.from('leaves').select('*').order('start_date'),
@@ -1744,68 +1759,97 @@ function shipGroup(h) {
   if (st && st !== 'prepared') return 'road';
   return h.waybill_at ? (st ? 'road' : 'unknown') : 'wait';
 }
+// Statistics (owner only). Four numbers on top (new orders against the goal, turnover, sent, the queue), then "Виж това" (only when something needs a look), everything else in accordions.
+const STATS_PERIODS = [['today', 'Днес'], ['yday', 'Вчера'], ['7', '7 дни'], ['month', 'Месец']];
+async function loadStats() {
+  const key = UI.statsPeriod, [from, to] = periodRange(key), old = UI.statsX;
+  try {
+    const x = await api.statsExtra(from ? from.toISOString() : null, to ? to.toISOString() : null);
+    if (UI.statsPeriod !== key) return;
+    UI.statsX = { key, rows: x.rows, goal: Number(((x.settings || []).find(r => r.key === 'goal_day') || {}).value) || 0 };
+  } catch (x) { UI.statsX = { key, rows: null, goal: old ? old.goal : 0 }; }
+  if (UI.tab === 'stats') redraw();
+}
 function viewStats() {
-  const [from, to] = periodRange(UI.statsPeriod);
-  const inRange = h => { const d = new Date(h.created_at); return (!from || d >= from) && (!to || d < to); };
-  const everyone = D.history.filter(inRange), cancelled = everyone.filter(h => h.cancelled_at), list = everyone.filter(h => !h.cancelled_at);
-  const sumOf = l => l.reduce((a, h) => a + (Number(h.price) || 0), 0);
-  const eur = v => money(v) || '0,00 €';
+  if (!STATS_PERIODS.some(x => x[0] === UI.statsPeriod)) UI.statsPeriod = 'today';
+  const k = UI.statsPeriod, [from, to] = periodRange(k), end = to || new Date(), X = UI.statsX || { goal: 0, rows: null }, open = UI.statsOpen || {};
+  const inR = v => { if (!v) return false; const d = new Date(v); return d >= from && d < end; };
+  const sumOf = l => l.reduce((a, h) => a + (Number(h.price) || 0), 0), eur = v => money(v) || '0,00 €';
+  const everyone = D.history.filter(h => inR(h.created_at)), cancelled = everyone.filter(h => h.cancelled_at), list = everyone.filter(h => !h.cancelled_at);
+  // the work done in the period: what was sent in it, whenever the order came (the team makes the older orders first)
+  const sentNow = D.history.filter(h => !h.cancelled_at && inR(h.waybill_at));
+  // the queue: orders that are with us at a moment (came before it, not sent and not cancelled by then)
+  const queueAt = T => D.history.filter(h => new Date(h.created_at) < T && (!h.waybill_at || new Date(h.waybill_at) >= T) && (!h.cancelled_at || new Date(h.cancelled_at) >= T)).length;
+  const qNow = queueAt(end), qDiff = qNow - queueAt(from);
+  const days = k === '7' ? 7 : k === 'month' ? new Date().getDate() : 1, goal = X.goal * days;
+  const priced = list.filter(h => h.price != null);
+  const tile = (label, value, sub, cls) => `<div class="tile ${cls || ''}"><span>${e(label)}</span><b>${e(value)}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const seg = ([v, l]) => `<button class="chip" data-act="stats-period" data-v="${v}" aria-pressed="${k === v}">${l}</button>`;
+  const acc = (key, label, body) => `<section class="block st"><h2><button class="acc" data-act="stats-acc" data-v="${key}" aria-expanded="${!!open[key]}"><span>${label}</span><i>${open[key] ? '−' : '+'}</i></button></h2>${open[key] ? body() : ''}</section>`;
+  const row = (cls, label, n, right) => `<div class="st-row ${cls}"><span class="st-l">${e(label)}</span><span class="st-n">${n}</span><b class="st-s">${e(right)}</b></div>`;
+  const bars = (rows, fmt) => { const max = Math.max(...rows.map(r => r.v), 1);
+    return `<div class="bars">${rows.map(r => `<div class="bar-row"><span class="bar-l">${e(r.k)}</span><span class="bar-v">${e(fmt(r))}</span><span class="bar-t"><i style="width:${Math.max(2, Math.round(r.v / max * 100))}%"></i></span></div>`).join('')}</div>`; };
+  const cnt = g => `${g.n} · ${eur(g.sum)}`;
+
+  // "Виж това": only what needs a look now, whatever the chosen period; a tap lists the orders, a tap on one opens it
+  const who = o => `<b>${e(o.customer || 'Без име')}</b> · ${e(itemsOf(o).map(it => (it.qty > 1 ? it.qty + '× ' : '') + it.name).join(', '))}`;
+  const look = [
+    ['late', `Чакат вземане ${SHIP_LATE}+ дни`, D.orders.filter(o => o.waybill_at && shipLate(o)), o => `${who(o)} · ден ${shipDays(o)}`],
+    ['old', 'При нас над 3 дни', activeOrders().filter(o => !o.cancelled_at && ageDays(o) > 3).sort((a, b) => ageDays(b) - ageDays(a)), o => `${who(o)} · ${ageDays(o)} дни`],
+    ['size', 'Чакат размер', activeOrders().filter(waitsSize), who],
+    ['calls', `${CALL_MAX} обаждания без отговор`, activeOrders().filter(o => held(o) && o.call_tries >= CALL_MAX), who]
+  ].filter(x => x[2].length);
+  const lookHtml = look.length ? `<section class="block st look"><h2><span>Виж това</span></h2>${look.map(([key, label, l, txt]) => `
+      <button class="st-row look-row" data-act="stats-acc" data-v="l:${key}" aria-expanded="${!!open['l:' + key]}"><span class="st-l">${e(label)}</span><span class="st-n">${l.length}</span><b class="st-s">${open['l:' + key] ? '−' : '+'}</b></button>
+      ${open['l:' + key] ? `<div class="look-list">${l.map(o => `<button class="prev-row" data-act="open" data-id="${o.id}">${txt(o)}</button>`).join('')}</div>` : ''}`).join('')}</section>` : '';
+
+  // accordions
   const G = { wait: [], road: [], taken: [], back: [], unknown: [] };
   list.forEach(h => G[shipGroup(h)].push(h));
-  // the work done in the period: what was sent in it, whenever the order came (the team makes the older orders first)
-  const inR = v => { if (!v) return false; const d = new Date(v); return (!from || d >= from) && (!to || d < to); };
-  const sentNow = D.history.filter(h => !h.cancelled_at && inR(h.waybill_at));
-  const row = (cls, label, l) => `<div class="st-row ${cls}"><span class="st-l">${e(label)}</span><span class="st-n">${l.length}</span><b class="st-s">${e(eur(sumOf(l)))}</b></div>`;
-  const seg = (v, l) => `<button class="chip" data-act="stats-period" data-v="${v}" aria-pressed="${UI.statsPeriod === v}">${l}</button>`;
-  const tile = (label, value, sub) => `<div class="tile"><span>${e(label)}</span><b>${e(value)}</b>${sub ? `<small>${e(sub)}</small>` : ''}</div>`;
+  const done = G.taken.length + G.back.length;
+  const whereHtml = () => [row('wait', 'Неизпратени', G.wait.length, eur(sumOf(G.wait))), row('road', 'Изпратени, невзети', G.road.length, eur(sumOf(G.road))), row('taken', 'Взети', G.taken.length, eur(sumOf(G.taken))),
+    row('gone', `Върнати${done ? ' · ' + Math.round(G.back.length / done * 100) + '%' : ''}`, G.back.length, eur(sumOf(G.back))),
+    G.unknown.length ? row('unknown', 'Изпратени, без данни', G.unknown.length, eur(sumOf(G.unknown))) : '', cancelled.length ? row('unknown', 'Отказани', cancelled.length, eur(sumOf(cancelled))) : ''].join('');
+  const workHtml = () => { if (!X.rows || X.key !== k) return '<p class="empty">Зареждам…</p>';
+    const by = new Map(); X.rows.forEach(r => { const key = r.kind === 'stage' ? 's:' + r.label : r.kind; by.set(key, (by.get(key) || 0) + (r.kind === 'stage' ? Number(r.qty) : Number(r.n))); });
+    const out = [['created', 'Въведени поръчки'], ['confirm', 'Потвърдени по телефона'], ...D.stageDefs.filter(d => d.kind !== 'wait').map(d => ['s:' + d.name, d.name]), ['pack', 'Опаковани поръчки'], ['waybill', 'Изпратени поръчки']]
+      .filter(([key]) => by.get(key)).map(([key, label]) => row('', label, by.get(key), key.startsWith('s:') ? 'бр.' : '')).join('');
+    return out || '<p class="empty">Няма отбелязана работа.</p>'; };
+  const cmpHtml = () => { const now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), a = new Date(d0 - 7 * 864e5), b = new Date(d0 - 14 * 864e5);
+    const part = (f, t) => D.history.filter(h => !h.cancelled_at && new Date(h.created_at) >= f && new Date(h.created_at) < t);
+    const A = part(a, d0), B = part(b, a), pct = (x, y) => y ? `${x >= y ? '+' : '−'}${Math.min(999, Math.abs(Math.round((x - y) / y * 100)))}%` : '';
+    const line = (label, x, y, f) => `<tr><td>${label}</td><td class="v">${e(f(x))}</td><td>${e(f(y))}</td><td class="${x >= y ? 'up' : 'down'}">${pct(x, y)}</td></tr>`;
+    return `<div class="tbl-wrap"><table class="cmp"><thead><tr><th></th><th>Тази</th><th>Миналата</th><th></th></tr></thead><tbody>${line('Поръчки', A.length, B.length, String)}${line('Оборот', sumOf(A), sumOf(B), eur)}</tbody></table></div>`; };
+  const prodMap = new Map(); list.forEach(h => (h.items || []).forEach(it => prodMap.set(it.name, (prodMap.get(it.name) || 0) + (it.qty || 1))));
+  const prods = [...prodMap.entries()].map(([kk, v]) => ({ k: kk, v })).sort((a, b) => b.v - a.v);
+  const chans = groupBy(list, h => h.channel), accs = groupBy(list.filter(h => h.channel === 'TikTok'), h => h.account || 'Без акаунт');
+  const firstSeen = new Map(); D.history.forEach(h => { const key = phoneKey(h.phone); if (key && !firstSeen.has(key)) firstSeen.set(key, h.id); });
+  const repeat = list.filter(h => { const key = phoneKey(h.phone); return key && firstSeen.get(key) !== h.id; }).length;
+  const monthsHtml = () => { const now = new Date(), rows = [];
+    for (let n = 5; n >= 0; n--) { const a = new Date(now.getFullYear(), now.getMonth() - n, 1), b = new Date(now.getFullYear(), now.getMonth() - n + 1, 1), ms = D.history.filter(h => { const d = new Date(h.created_at); return !h.cancelled_at && d >= a && d < b; });
+      rows.push({ k: `${MONTHS[a.getMonth()]} ${String(a.getFullYear()).slice(2)}`, n: ms.length, sum: sumOf(ms) }); }
+    return `<div class="tbl-wrap"><table><thead><tr><th>Месец</th><th>Поръчки</th><th>Оборот</th></tr></thead><tbody>${rows.map(r => `<tr><td>${e(r.k)}</td><td class="${r.n ? 'v' : 'z'}">${r.n || '·'}</td><td class="${r.sum ? 'v' : 'z'}">${r.sum ? e(money(r.sum)) : '·'}</td></tr>`).join('')}</tbody></table></div>`; };
+  const goalHtml = () => `<div class="inline goal-in"><input class="field" id="st-goal" inputmode="numeric" value="${X.goal || ''}" autocomplete="off" aria-label="Цел на ден"><button class="copy" data-act="stats-goal">Запази</button></div>`;
+  const arrow = qDiff > 0 ? `<i class="q-up">▲ ${qDiff}</i>` : qDiff < 0 ? `<i class="q-down">▼ ${-qDiff}</i>` : 'без промяна';
   return `<button class="link back" data-act="tab" data-v="profile">← Профил</button>
     <div class="top"><h1>Статистика</h1></div>
-    <div class="chips" style="margin-bottom:14px">${seg('today', 'Днес')}${seg('yday', 'Вчера')}${seg('7', '7 дни')}${seg('month', 'Този месец')}${seg('prev', 'Миналия месец')}${seg('90', '90 дни')}${seg('all', 'Всичко')}</div>
+    <div class="chips st-per">${STATS_PERIODS.map(seg).join('')}</div>
     <div class="tiles">
-      ${tile('Нови поръчки', String(list.length), eur(sumOf(list)))}
-      ${tile('Изпратени', String(sentNow.length), eur(sumOf(sentNow)))}
+      ${tile('Нови поръчки', String(list.length), goal ? `цел ${goal}` : '', goal && list.length >= goal ? 'hit' : '')}
+      ${tile('Оборот', eur(sumOf(list)), priced.length ? `средно ${e(money(sumOf(priced) / priced.length))}` : '')}
+      ${tile('Изпратени', String(sentNow.length), e(eur(sumOf(sentNow))))}
+      ${tile('Опашка', String(qNow), arrow)}
     </div>
-    <section class="block st"><h2><span>Новите поръчки (${list.length})</span></h2>
-      ${row('wait', 'Неизпратени', G.wait)}
-      ${row('road', 'Изпратени, невзети', G.road)}
-      ${row('taken', 'Взети', G.taken)}
-      ${row('gone', 'Върнати', G.back)}
-      ${G.unknown.length ? row('unknown', 'Изпратени, без данни', G.unknown) : ''}
-      ${cancelled.length ? row('unknown', 'Отказани', cancelled) : ''}
-    </section>
-    <button class="btn ghost wide" data-act="stats-more" style="margin-bottom:14px">${UI.statsMore ? 'Скрий' : 'Още'}</button>
-    ${UI.statsMore ? statsMoreHtml(list) : ''}`;
-}
-function statsMoreHtml(list) {
-  const priced = list.filter(h => h.price != null);
-  const total = priced.reduce((a, h) => a + Number(h.price), 0);
-  const firstSeen = new Map();
-  D.history.forEach(h => { const k = phoneKey(h.phone); if (k && !firstSeen.has(k)) firstSeen.set(k, h.id); });
-  const repeat = list.filter(h => { const k = phoneKey(h.phone); return k && firstSeen.get(k) !== h.id; }).length;
-  const cnt = g => `${g.n} · ${money(g.sum) || '0,00 €'}`;
-  const prodMap = new Map();
-  list.forEach(h => (h.items || []).forEach(it => prodMap.set(it.name, (prodMap.get(it.name) || 0) + (it.qty || 1))));
-  const prods = [...prodMap.entries()].map(([k, v]) => ({ k, v })).sort((a, b) => b.v - a.v);
-  const now = new Date();
-  const months = [];
-  for (let i = 5; i >= 0; i--) {
-    const a = new Date(now.getFullYear(), now.getMonth() - i, 1), b = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
-    const ms = D.history.filter(h => { const d = new Date(h.created_at); return !h.cancelled_at && d >= a && d < b; });
-    months.push({ k: `${MONTHS[a.getMonth()]} ${String(a.getFullYear()).slice(2)}`, n: ms.length, sum: ms.reduce((x, h) => x + (Number(h.price) || 0), 0) });
-  }
-  const tile = (label, value, sub) => `<div class="tile"><span>${e(label)}</span><b>${e(value)}</b>${sub ? `<small>${e(sub)}</small>` : ''}</div>`;
-  return `<div class="tiles">
-      ${tile('Средна поръчка', priced.length ? money(total / priced.length) : '—', '')}
-      ${tile('Повторни клиенти', String(repeat), list.length ? `${Math.round(repeat / list.length * 100)}% от поръчките` : '')}
-    </div>
-    ${barList('По магазин', storeRows(list), cnt)}
-    ${barList('По канал', groupBy(list, h => h.channel), cnt)}
-    ${barList('TikTok акаунти на Meivi', groupBy(list.filter(h => h.brand === 'Meivi' && h.channel === 'TikTok'), h => h.account || 'Без акаунт'), cnt)}
-    ${barList('Продукти (бройки)', prods, r => `${r.v} бр.`)}
-    <section class="block"><h2><span>По месеци</span></h2><div class="tbl-wrap"><table>
-      <thead><tr><th>Месец</th><th>Поръчки</th><th>Оборот</th></tr></thead>
-      <tbody>${months.map(r => `<tr><td>${e(r.k)}</td><td class="${r.n ? 'v' : 'z'}">${r.n || '·'}</td><td class="${r.sum ? 'v' : 'z'}">${r.sum ? e(money(r.sum)) : '·'}</td></tr>`).join('')}</tbody>
-    </table></div></section>`;
+    ${lookHtml}
+    ${acc('where', `Новите поръчки (${list.length})`, whereHtml)}
+    ${acc('work', 'Свършена работа', workHtml)}
+    ${acc('cmp', 'Седмица спрямо седмица', cmpHtml)}
+    ${prods.length ? acc('prods', 'Продукти', () => bars(prods, r => `${r.v} бр.`)) : ''}
+    ${chans.length ? acc('chan', 'По канал', () => bars(chans, cnt)) : ''}
+    ${accs.length ? acc('accs', 'TikTok акаунти', () => bars(accs, cnt)) : ''}
+    ${acc('rep', `Повторни клиенти · ${repeat}`, () => `<p class="st-note">${list.length ? Math.round(repeat / list.length * 100) : 0}% от поръчките</p>`)}
+    ${acc('months', 'По месеци', monthsHtml)}
+    ${acc('goal', `Цел на ден${X.goal ? ' · ' + X.goal : ''}`, goalHtml)}`;
 }
 
 /* ---------- finance (owner only) ---------- */
@@ -2759,7 +2803,7 @@ document.addEventListener('click', async ev => {
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
       return act(() => api.remove('material_requests', id));
     case 'tab': UI.stockSort = false; if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
-      UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
+      UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'stats' && isAdmin()) setTimeout(loadStats, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
     case 'filter': UI.filter = v; UI.stageOpen = false; return render();
     case 'brand': UI.brand = v; return render();
@@ -2863,7 +2907,10 @@ document.addEventListener('click', async ev => {
     case 'work-period': UI.workPeriod = v; return loadWork();
     case 'work-person': UI.workPerson = id; return renderPop();
     case 'theme': setTheme(v); return render();
-    case 'stats-period': UI.statsPeriod = v; return render();
+    case 'stats-period': UI.statsPeriod = v; render(); return loadStats();
+    case 'stats-acc': UI.statsOpen = { ...(UI.statsOpen || {}), [v]: !(UI.statsOpen || {})[v] }; return render();
+    case 'stats-goal': { const n = Math.round(numIn($('#st-goal').value || '0')); if (!(n >= 0)) return toast('Пиши само числа.');
+      return act(async () => { await api.upsert('app_settings', { key: 'goal_day', value: String(n) }); UI.statsX = { ...(UI.statsX || { key: UI.statsPeriod, rows: null }), goal: n }; toast('Записано'); }); }
     case 'fin-month': { const [yy, mm] = (UI.finMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k <= ym(new Date())) UI.finMonth = k; UI.finCat = null; return render(); }
     case 'stock-sort': UI.stockSort = !UI.stockSort; return render();
     case 'stock-grp': UI.stockGrp = { ...(UI.stockGrp || {}), [v]: !(UI.stockGrp || {})[v] }; return render();
@@ -2893,7 +2940,6 @@ document.addEventListener('click', async ev => {
     case 'fin-costs': { const vals = {}; D.types.forEach(t => { if (UI.fin.costs[t.id] != null) vals[t.id] = priceInput(UI.fin.costs[t.id]); });
       UI.finCosts = { vals, err: '' }; return renderPop(); }
     case 'fin-costs-save': return saveCosts();
-    case 'stats-more': UI.statsMore = !UI.statsMore; return render();
     case 'person': UI.person = id || null; UI.showDone = false; render(); return window.scrollTo(0, 0);
     case 'show-done': UI.showDone = !UI.showDone; return render();
     case 'task-new': return startTask(null, b.dataset.order ? { order_id: b.dataset.order } : (isAdmin() && UI.person ? { assignee: UI.person } : {}));

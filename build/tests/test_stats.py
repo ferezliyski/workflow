@@ -1,4 +1,4 @@
-# Statistics: orders, turnover, and where the money is by what the courier says (not sent / sent, not taken / taken / returned).
+# Statistics: four numbers on top (new orders against the goal, turnover, sent in the period, the queue), "Виж това", and the rest in accordions.
 import os
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SHOTS = os.path.join(ROOT, 'build', 'shots') + '/'
@@ -13,6 +13,7 @@ async () => { const A = window.__mockApi, db = window.__db, now = new Date().toI
   await mk('В път', 30, true, 'transit'); await mk('Чака вземане', 40, true, 'waiting'); await mk('Предадена без Изпрати', 50, false, 'transit');
   await mk('Взета 1', 60, true, 'delivered'); await mk('Взета 2', 70, true, 'delivered');
   await mk('Връща се', 80, true, 'returning'); await mk('Върната', 90, true, 'returned');
+  await mk('Стара', 15, false, null, { created_at: new Date(Date.now() - 5 * 864e5).toISOString() }); await mk('Залежала', 25, true, 'waiting', { created_at: new Date(Date.now() - 9 * 864e5).toISOString(), waybill_at: new Date(Date.now() - 8 * 864e5).toISOString(), shipment: { state: 'waiting', label: 'Чака вземане', since: new Date(Date.now() - 6 * 864e5).toISOString() } });
   await mk('Без данни', 100, true, null); await mk('Отказана', 500, false, null, { cancelled_at: now }); }
 """
 with sync_playwright() as p:
@@ -26,11 +27,23 @@ with sync_playwright() as p:
         page.goto('file://' + os.path.join(ROOT, 'index.html')); page.wait_for_timeout(300); page.evaluate(SEED)
         page.fill('#a-email', 'a@b.bg'); page.fill('#a-pass', 'pass123'); page.click('#auth-form button[type=submit]'); page.wait_for_timeout(800)
         page.click('.bar .tab:has-text("Профил")'); page.wait_for_timeout(200); page.click('[data-act=tab][data-v=stats]'); page.wait_for_timeout(300)
-        print(theme, width, 'tiles:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()])
-        print('  rows:', [t.replace('\n', ' | ') for t in page.locator('.st-row').all_inner_texts()])
+        print(theme, width, 'periods:', page.locator('.st-per .chip').all_inner_texts(), '| pressed:', page.locator('.st-per .chip[aria-pressed=true]').inner_text())
+        print('  tiles:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()])
+        print('  look:', [t.replace('\n', ' | ') for t in page.locator('.look-row').all_inner_texts()], '| accordions:', page.locator('.block.st .acc').all_inner_texts())
         page.screenshot(path=SHOTS + f'stats-{width}.png')
-        page.click('[data-act=stats-more]'); page.wait_for_timeout(250)
-        print('  more:', page.locator('main .block h2').all_inner_texts(), '| page y:', page.evaluate('window.scrollY'))
-        page.click('.chip:has-text("Миналия месец")'); page.wait_for_timeout(200); print('  last month:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()][:2])
+        tap = lambda v: (page.evaluate(f"document.querySelector('[data-act=stats-acc][data-v=\"{v}\"]').click()"), page.wait_for_timeout(250))
+        tap('l:old'); print('  old orders:', [t.replace('\n', ' ') for t in page.locator('.look-list .prev-row').all_inner_texts()], '| page y:', page.evaluate('window.scrollY'))
+        tap('where'); print('  where:', [t.replace('\n', ' | ') for t in page.locator('.block.st:not(.look) .st-row').all_inner_texts()])
+        tap('work'); page.wait_for_timeout(300); print('  work:', [t.replace('\n', ' | ') for t in page.locator('.block.st:has([data-v=work]) .st-row').all_inner_texts()])
+        tap('cmp'); print('  week:', [t.replace('\n', ' ').replace('\t', ' | ') for t in page.locator('table.cmp tbody tr').all_inner_texts()])
+        page.screenshot(path=SHOTS + f'stats-open-{width}.png', full_page=True)
+        # the goal: 5 a day, so today's 10 new orders beat it; for 7 days the goal is 35
+        tap('goal'); page.fill('#st-goal', '5'); page.click('[data-act=stats-goal]'); page.wait_for_timeout(400)
+        print('  goal 5:', page.locator('.tile').first.inner_text().replace('\n', ' | '), '| hit:', page.locator('.tile.hit').count(), '| saved:', page.evaluate("window.__db.app_settings.find(r => r.key === 'goal_day').value"))
+        page.click('.st-per .chip:has-text("7 дни")'); page.wait_for_timeout(400); print('  7 days:', page.locator('.tile').first.inner_text().replace('\n', ' | '), '| hit:', page.locator('.tile.hit').count())
+        page.click('.st-per .chip:has-text("Вчера")'); page.wait_for_timeout(400); print('  yesterday:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()])
+        # a sent order is opened from the list: the order window comes up over the statistics
+        page.click('.st-per .chip:has-text("Днес")'); page.wait_for_timeout(300); page.locator('.look-list .prev-row').first.click(); page.wait_for_timeout(400)
+        print('  opened:', page.locator('#pop .who').first.inner_text().replace('\n', ' '))
         print('  overflow:', page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
         print('errors:', errs); b.close()
