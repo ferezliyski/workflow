@@ -588,7 +588,7 @@ const api = window.__mockApi || realApi();
 /* ---------- state ---------- */
 let me = null;
 let D = { members: [], options: [], stageDefs: [], types: [], typeStages: [], orders: [], tasks: [], notes: [], history: [], designs: [], stock: [], returns: [] };
-const UI = { tab: 'orders', filter: 'all', onlyUrgent: false, onlyLate: false, onlyPaid: false, prodOpen: false, brand: 'all', prod: 'all', sub: 'all', fopen: false, open: null, searching: false, q: '', person: null, task: null, showDone: false, statsPeriod: 'month', workPeriod: '7', work: null, workPerson: null, leaveYear: new Date().getFullYear(), leaveMonth: null, leavePerson: null, leaveEdit: null, showHolidays: false, editPhone: null, itemEdit: null, sumMode: 'all', shipF: 'all', armed: null, store: 'stock', authMode: 'in', authErr: '', busy: false };
+const UI = { tab: 'orders', filter: 'all', onlyUrgent: false, onlyLate: false, onlyPaid: false, prodOpen: false, stageOpen: false, brand: 'all', prod: 'all', sub: 'all', fopen: false, open: null, searching: false, q: '', person: null, task: null, showDone: false, statsPeriod: 'month', workPeriod: '7', work: null, workPerson: null, leaveYear: new Date().getFullYear(), leaveMonth: null, leavePerson: null, leaveEdit: null, showHolidays: false, editPhone: null, itemEdit: null, sumMode: 'all', shipF: 'all', armed: null, store: 'stock', authMode: 'in', authErr: '', busy: false };
 // "Склад" in the bottom menu: blanks, returned t-shirts and packaging
 const STORE_TABS = ['stock', 'returns', 'materials', 'missing'];
 let F = null; // new-order form
@@ -1196,7 +1196,9 @@ function filterPopHtml() {
     <div class="pop-head"><b class="who">Филтри</b><button class="pop-x" data-act="close-pop" data-x="1">Затвори</button></div>
     <div class="card-body">
       ${activeFilters().length ? `<div class="pills">${pills()}</div>` : ''}
-      <span class="lbl">По етап</span><div class="flist">${stages}</div>
+      <span class="lbl">По етап</span>
+      <button class="frow fold" data-act="stage-open" aria-expanded="${UI.stageOpen}"><span>${e(UI.filter === 'all' ? 'Всички' : UI.filter)}</span><span class="frow-n">${UI.stageOpen ? 'Скрий' : 'Избери'}</span></button>
+      ${UI.stageOpen ? `<div class="flist">${stages}</div>` : ''}
       ${stores ? `<span class="lbl">По магазин</span>${stores}` : ''}
       <span class="lbl">По продукт</span>
       <button class="frow fold" data-act="prod-open" aria-expanded="${UI.prodOpen}"><span>${e(prodLabel)}</span><span class="frow-n">${UI.prodOpen ? 'Скрий' : 'Избери'}</span></button>
@@ -2744,7 +2746,7 @@ document.addEventListener('click', async ev => {
     case 'tab': UI.stockSort = false; if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
       UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
-    case 'filter': UI.filter = v; return render();
+    case 'filter': UI.filter = v; UI.stageOpen = false; return render();
     case 'brand': UI.brand = v; return render();
     case 'prod-car': UI.prod = UI.prod === v ? 'all' : v; UI.sub = 'all'; return render();
     case 'prod': UI.prod = v; UI.sub = 'all'; UI.prodOpen = false; return render();
@@ -2757,6 +2759,7 @@ document.addEventListener('click', async ev => {
     case 'close-pop': if (!b.dataset.x && ev.target !== b) return; if (UI.finEdit || UI.finCosts || UI.finDebt || UI.finCash) { UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; return renderPop(); } if (UI.reqEdit) { UI.reqEdit = null; return renderPop(); } if (UI.stockEdit) { UI.stockEdit = null; return renderPop(); } if (UI.retEdit) { UI.retEdit = null; return renderPop(); } if (UI.matEdit) { UI.matEdit = null; return renderPop(); } if (UI.leaveEdit) { UI.leaveEdit = null; return renderPop(); } UI.leavePerson = null; UI.itemEdit = null; UI.workPerson = null; if (UI.task) { UI.task = null; return renderPop(); } UI.open = null; UI.fopen = false; return renderPop();
     case 'filters': UI.fopen = true; return renderPop();
     case 'prod-open': UI.prodOpen = !UI.prodOpen; return renderPop();
+    case 'stage-open': UI.stageOpen = !UI.stageOpen; return renderPop();
     case 'prod-sub': UI.prod = v; UI.sub = b.dataset.sub; UI.prodOpen = false; return render();
     case 'only-urgent': UI.onlyUrgent = !UI.onlyUrgent; return render();
     case 'only-late': UI.onlyLate = !UI.onlyLate; return render();
