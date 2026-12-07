@@ -1384,9 +1384,9 @@ function viewDone() {
 
 // Stock groups counted by hand (table materials, column grp); "Дрехи" is the automatic one. A material with a recipe
 // (per_type, per_stage, per_qty: "Магнити" = 2 per мини албум at "Сглобяване") goes out by itself, by a database trigger.
-const MAT_GROUPS = ['Книги и албуми', 'Плексиглас и МДФ', 'Филаменти', 'Мастила', 'Опаковки'];
-// a group can have parts, each its own small accordion; the part is kept in the same column: materials.grp = 'Мастила/Epson'
-const MAT_SUBS = { 'Мастила': ['Epson', 'UV', 'DTF'] };
+const MAT_GROUPS = ['Книги и албуми', 'Плексиглас и МДФ', 'Филаменти', 'Консумативи', 'Опаковки'];
+// a group can have parts, each its own small accordion; the part is kept in the same column: materials.grp = 'Консумативи/Epson'
+const MAT_SUBS = { 'Консумативи': ['Epson', 'UV', 'DTF'] };
 const matSub = m => String(m.grp || '').split('/')[1] || '';
 const matGrp = m => { const g = String(m.grp || '').split('/')[0]; return MAT_GROUPS.includes(g) ? g : 'Опаковки'; };
 // pieces of a recipe material that open orders still need: the product's stage is not done yet
