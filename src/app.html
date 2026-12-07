@@ -591,7 +591,7 @@ const api = window.__mockApi || realApi();
 /* ---------- state ---------- */
 let me = null;
 let D = { members: [], options: [], stageDefs: [], types: [], typeStages: [], orders: [], tasks: [], notes: [], history: [], designs: [], stock: [], returns: [] };
-const UI = { tab: 'orders', filter: 'all', onlyUrgent: false, onlyLate: false, onlyPaid: false, prodOpen: false, stageOpen: false, brand: 'all', prod: 'all', sub: 'all', fopen: false, open: null, searching: false, q: '', person: null, task: null, showDone: false, statsPeriod: 'month', workPeriod: '7', work: null, workPerson: null, leaveYear: new Date().getFullYear(), leaveMonth: null, leavePerson: null, leaveEdit: null, showHolidays: false, editPhone: null, itemEdit: null, sumMode: 'all', shipF: 'all', armed: null, store: 'stock', authMode: 'in', authErr: '', busy: false };
+const UI = { tab: 'orders', filter: 'all', onlyUrgent: false, onlyLate: false, onlyPaid: false, prodOpen: false, stageOpen: false, brand: 'all', prod: 'all', sub: 'all', fopen: false, open: null, searching: false, q: '', person: null, task: null, showDone: false, statsPeriod: 'today', workPeriod: '7', work: null, workPerson: null, leaveYear: new Date().getFullYear(), leaveMonth: null, leavePerson: null, leaveEdit: null, showHolidays: false, editPhone: null, itemEdit: null, sumMode: 'all', shipF: 'all', armed: null, store: 'stock', authMode: 'in', authErr: '', busy: false };
 // "Склад" in the bottom menu: blanks, returned t-shirts and packaging
 const STORE_TABS = ['stock', 'returns', 'materials', 'missing'];
 let F = null; // new-order form
@@ -1701,6 +1701,7 @@ const MONTHS = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'ю�
 function periodRange(k) {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
   if (k === 'today') return [new Date(y, m, now.getDate()), null];
+  if (k === 'yday') return [new Date(y, m, now.getDate() - 1), new Date(y, m, now.getDate())];
   if (k === '7') return [new Date(y, m, now.getDate() - 6), null];
   if (k === 'month') return [new Date(y, m, 1), null];
   if (k === 'prev') return [new Date(y, m - 1, 1), new Date(y, m, 1)];
@@ -1751,18 +1752,20 @@ function viewStats() {
   const eur = v => money(v) || '0,00 €';
   const G = { wait: [], road: [], taken: [], back: [], unknown: [] };
   list.forEach(h => G[shipGroup(h)].push(h));
-  const sent = list.length - G.wait.length;
+  // the work done in the period: what was sent in it, whenever the order came (the team makes the older orders first)
+  const inR = v => { if (!v) return false; const d = new Date(v); return (!from || d >= from) && (!to || d < to); };
+  const sentNow = D.history.filter(h => !h.cancelled_at && inR(h.waybill_at));
   const row = (cls, label, l) => `<div class="st-row ${cls}"><span class="st-l">${e(label)}</span><span class="st-n">${l.length}</span><b class="st-s">${e(eur(sumOf(l)))}</b></div>`;
   const seg = (v, l) => `<button class="chip" data-act="stats-period" data-v="${v}" aria-pressed="${UI.statsPeriod === v}">${l}</button>`;
   const tile = (label, value, sub) => `<div class="tile"><span>${e(label)}</span><b>${e(value)}</b>${sub ? `<small>${e(sub)}</small>` : ''}</div>`;
   return `<button class="link back" data-act="tab" data-v="profile">← Профил</button>
     <div class="top"><h1>Статистика</h1></div>
-    <div class="chips" style="margin-bottom:14px">${seg('today', 'Днес')}${seg('7', '7 дни')}${seg('month', 'Този месец')}${seg('prev', 'Миналия месец')}${seg('90', '90 дни')}${seg('all', 'Всичко')}</div>
+    <div class="chips" style="margin-bottom:14px">${seg('today', 'Днес')}${seg('yday', 'Вчера')}${seg('7', '7 дни')}${seg('month', 'Този месец')}${seg('prev', 'Миналия месец')}${seg('90', '90 дни')}${seg('all', 'Всичко')}</div>
     <div class="tiles">
-      ${tile('Поръчки', String(list.length), `${sent} изпратени · ${G.wait.length} чакащи`)}
-      ${tile('Общ оборот', eur(sumOf(list)), '')}
+      ${tile('Нови поръчки', String(list.length), eur(sumOf(list)))}
+      ${tile('Изпратени', String(sentNow.length), eur(sumOf(sentNow)))}
     </div>
-    <section class="block st">
+    <section class="block st"><h2><span>Новите поръчки (${list.length})</span></h2>
       ${row('wait', 'Неизпратени', G.wait)}
       ${row('road', 'Изпратени, невзети', G.road)}
       ${row('taken', 'Взети', G.taken)}
