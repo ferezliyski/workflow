@@ -59,6 +59,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
 - **Popups:** the body is pinned with `position:fixed` while a popup is open; iPhone otherwise scrolls the list behind it. The scroll position is kept on every re-render. No sideways wobble: overflow-x and touch-action rules.
 - **Small choice windows** ("Платена", "Още"): `askBox(html)` / `closeAsk()` put `#ask` on the body, outside `#app` and `#pop`, so re-renders do not touch it. A tap on a choice closes it; a tap on the dimmed background closes it; a tap inside the box does nothing.
 - **Bottom menu:** five tabs sized by their text (`flex:1 1 auto`, no wrap); they must fit on one line from 320 px up, also with the task badge on "Профил".
+- **Computer** (9.12.2026, CSS only, `@media (min-width:1000px)` at the end of the styles): the menu stands on the left (208 px), the order cards and the blocks of "За правене" go in columns (`.wrap.v-<tab>` and `#olist` are grids; everything that is not a card spans the whole row), the other pages are one centred column (924 px), windows open in the middle of the screen, statistics show four tiles in a row. Under 1000 px nothing changed. Esc closes every window, also the small choice ones. The new-order form is still a full page.
 - Theme: `localStorage['wf-theme']` → `data-theme` on the root element. Use CSS vars `--bg --surface --ink --soft --line`. There is **no `--card` and no `--muted`**.
 
 ## Business rules

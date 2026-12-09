@@ -483,6 +483,33 @@ td.v{font-weight:800}
 .inline .field{flex:1}
 .auth{max-width:420px;margin:0 auto;padding:calc(40px + env(safe-area-inset-top, 0px)) 18px 40px}
 .auth h1{font-size:26px;font-weight:800;margin-bottom:4px}
+/* ---------- computer (wide screen): the menu stands on the left, the order cards go in columns, windows open in the middle ---------- */
+@media (min-width:1000px){
+  html{scrollbar-gutter:stable}
+  #app{padding-left:208px}
+  .bar{top:0;right:auto;bottom:0;width:208px;display:block;border-top:0;border-right:1.5px solid var(--line);padding:22px 0 0}
+  .bar-in{flex-direction:column;max-width:none}
+  .tab{flex:none;min-height:50px;padding:0 20px;text-align:left;border-top:0;border-left:4px solid transparent;font-size:15px}
+  .tab[aria-current="page"]{border-top-color:transparent;border-left-color:var(--accent);background:var(--tint)}
+  .wrap{max-width:924px;padding:26px 32px 120px}
+  .wrap.v-orders,.wrap.v-done,.wrap.v-summary{max-width:1640px}
+  .wrap.v-orders,.wrap.v-done,.wrap.v-summary,#olist{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));column-gap:22px;align-items:start;align-content:start}
+  .wrap.v-orders > *,.wrap.v-done > *,.wrap.v-summary > *,#olist > *{grid-column:1 / -1;min-width:0}
+  .wrap.v-orders > .card,.wrap.v-done > .card,.wrap.v-summary > .block,#olist > .card{grid-column:auto}
+  .wrap.v-summary > .block{margin-bottom:22px}
+  .v-stats .tiles{grid-template-columns:repeat(4,1fr)}
+  .tiles.three{grid-template-columns:1fr 1fr 1.7fr}
+  .tiles.three .tile:last-child{grid-column:auto}
+  .pop{align-items:center;padding:24px}
+  .pop-in{max-width:760px;max-height:100%;border-radius:18px}
+  .fab{right:32px;bottom:28px}
+  .toast{left:220px;bottom:28px}
+}
+@media (hover:hover){
+  .card:hover{border-color:var(--ink)}
+  .tab:hover{color:var(--ink)}
+  .chip:hover,.fbtn:hover,.sub-acc:hover{border-color:var(--ink)}
+}
 </style>
 </head>
 <body>
@@ -2440,8 +2467,8 @@ function render() {
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
   const mine = myOpenCount(), asked = isAdmin() ? openRequests().filter(r => !r.ordered_at).length : 0;
   const carX = ($('#pcar') || {}).scrollLeft || 0;
-  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked || UI.store === 'materials' ? 'stock' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave'].includes(UI.tab))}</div></nav>
-    <main class="wrap">${view}</main>
+  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked || UI.store === 'materials' ? 'stock' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave', 'finance'].includes(UI.tab))}</div></nav>
+    <main class="wrap v-${UI.tab}">${view}</main>
     ${['orders', 'summary', 'done'].includes(UI.tab) ? '<button class="fab" data-act="new">+ Нова поръчка</button>' : ''}`;
   if (carX && $('#pcar')) $('#pcar').scrollLeft = carX;
   renderPop();
@@ -3169,6 +3196,10 @@ document.addEventListener('click', async ev => {
 document.addEventListener('touchmove', ev => { if (ev.target.classList && ev.target.classList.contains('pop')) ev.preventDefault(); }, { passive: false });
 document.addEventListener('keydown', ev => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.card[data-act=open]')) { ev.preventDefault(); UI.open = ev.target.dataset.id; renderPop(); }
+  if (ev.key === 'Escape' && $('#ask')) return closeAsk();
+  if (ev.key === 'Escape' && (UI.finEdit || UI.finCosts || UI.finDebt || UI.finCash || UI.reqEdit || UI.stockEdit || UI.retEdit || UI.matEdit)) {   // the small windows of the stock and the finances
+    if (UI.finEdit || UI.finCosts || UI.finDebt || UI.finCash) { UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; } else if (UI.reqEdit) UI.reqEdit = null; else if (UI.stockEdit) UI.stockEdit = null; else if (UI.retEdit) UI.retEdit = null; else UI.matEdit = null;
+    return renderPop(); }
   if (ev.key === 'Escape' && UI.leaveEdit) { UI.leaveEdit = null; renderPop(); }
   else if (ev.key === 'Escape' && UI.leavePerson) { UI.leavePerson = null; renderPop(); }
   else if (ev.key === 'Escape' && UI.workPerson) { UI.workPerson = null; renderPop(); }
