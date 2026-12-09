@@ -1386,7 +1386,8 @@ function viewDone() {
 // (per_type, per_stage, per_qty: "Магнити" = 2 per мини албум at "Сглобяване") goes out by itself, by a database trigger.
 const MAT_GROUPS = ['Книги и албуми', 'Плексиглас и МДФ', 'Филаменти', 'Консумативи', 'Опаковки'];
 // a group can have parts, each its own small accordion; the part is kept in the same column: materials.grp = 'Консумативи/Epson'
-const MAT_SUBS = { 'Консумативи': ['Epson', 'UV', 'DTF'] };
+const MAT_SUBS = { 'Консумативи': ['Epson', 'UV', 'DTF'], 'Книги и албуми': ['Кожи'] };
+const MAT_LOOSE = ['Книги и албуми'];   // groups that keep rows of their own next to their parts
 const matSub = m => String(m.grp || '').split('/')[1] || '';
 const matGrp = m => { const g = String(m.grp || '').split('/')[0]; return MAT_GROUPS.includes(g) ? g : 'Опаковки'; };
 // pieces of a recipe material that open orders still need: the product's stage is not done yet
@@ -1462,11 +1463,11 @@ function viewStock() {
     if (!m.per_qty) return `<div class="mat-row"><button class="mat-name" data-act="mat-edit" data-id="${m.id}">${e(m.name)}</button><span class="stp"><button data-act="mat-step" data-id="${m.id}" data-v="-1" aria-label="По-малко">−</button><b class="mat-q ${cls(m.qty)}">${m.qty}</b><button data-act="mat-step" data-id="${m.id}" data-v="1" aria-label="Повече">+</button></span></div>`;
     const o = matOrdered(m), cell = (l, v, c) => `<span><small>${l}</small><b class="${c}">${v}</b></span>`;
     return `<button class="mat-row auto" data-act="mat-edit" data-id="${m.id}"><span><b>${e(m.name)}</b></span><span class="mat-3">${cell('Налични', m.qty, '')}${cell('Поръчани', o, '')}${cell('След', m.qty - o, 'mat-q ' + cls(m.qty - o))}</span></button>`; };
-  const matGroup = g => { const l = M ? M.filter(m => matGrp(m) === g) : [], subs = MAT_SUBS[g];
+  const matGroup = g => { const l = M ? M.filter(m => matGrp(m) === g) : [], subs = MAT_SUBS[g], own = !subs || MAT_LOOSE.includes(g), rest = subs ? l.filter(m => !subs.includes(matSub(m))).map(matRow).join('') : '';
     return grp(g, `${e(g)}${M ? ` (${l.length})` : ''}${worth(g)}`, () => !M ? `<p class="empty" style="padding:10px 0">${UI.mat && UI.mat.err ? e(UI.mat.err) : 'Зареждам…'}</p>` : `
-      ${subs && !l.length ? '' : `<div class="actions grp-acts">${subs ? '' : `<button class="btn ghost" data-act="mat-new" data-v="${e(g)}">+ Материал</button>`}${l.length ? `<button class="btn" data-act="mat-open" data-v="load" data-g="${e(g)}">Зареждане</button><button class="btn ghost" data-act="mat-open" data-v="count" data-g="${e(g)}">Инвентаризация</button>` : ''}</div>`}
-      ${!subs ? l.map(matRow).join('') : subs.map(sb => { const key = 'sub:' + g + '/' + sb, on = !!(UI.stockOpen || {})[key], mine = l.filter(m => matSub(m) === sb);
-        return `<button class="sub-acc" data-act="stock-acc" data-v="${e(key)}" aria-expanded="${on}"><span>${e(sb)} (${mine.length})</span><i>${on ? '−' : '+'}</i></button>${!on ? '' : `<div class="sub-body"><button class="btn ghost wide" data-act="mat-new" data-v="${e(g + '/' + sb)}">+ Материал</button>${mine.map(matRow).join('')}</div>`}`; }).join('') + l.filter(m => !subs.includes(matSub(m))).map(matRow).join('')}`); };
+      ${!own && !l.length ? '' : `<div class="actions grp-acts">${!own ? '' : `<button class="btn ghost" data-act="mat-new" data-v="${e(g)}">+ Материал</button>`}${l.length ? `<button class="btn" data-act="mat-open" data-v="load" data-g="${e(g)}">Зареждане</button><button class="btn ghost" data-act="mat-open" data-v="count" data-g="${e(g)}">Инвентаризация</button>` : ''}</div>`}
+      ${!subs ? l.map(matRow).join('') : (own ? rest : '') + subs.map(sb => { const key = 'sub:' + g + '/' + sb, on = !!(UI.stockOpen || {})[key], mine = l.filter(m => matSub(m) === sb);
+        return `<button class="sub-acc" data-act="stock-acc" data-v="${e(key)}" aria-expanded="${on}"><span>${e(sb)} (${mine.length})</span><i>${on ? '−' : '+'}</i></button>${!on ? '' : `<div class="sub-body"><button class="btn ghost wide" data-act="mat-new" data-v="${e(g + '/' + sb)}">+ Материал</button>${mine.map(matRow).join('')}</div>`}`; }).join('') + (own ? '' : rest)}`); };
   const clothes = () => grp('Дрехи', `Дрехи · ${total} бр.${worth('Дрехи')}`, () => `<div class="actions grp-acts"><button class="btn" data-act="stock-open" data-v="load">Зареждане</button><button class="btn ghost" data-act="stock-open" data-v="scrap">Брак</button></div>${blocks}`);
   return `${storeHead('stock', `<span class="top-btns">${M ? '<button class="fbtn" data-act="stock-sort">Подреди</button>' : ''}<button class="fbtn" data-act="req-open">Заявка</button></span>`)}${requestsHtml(isAdmin())}
     ${admin && M ? `<div class="shelf"><span>На рафта</span><b>${e(money(shelfValue()) || '0,00 €')}</b></div>` : ''}
