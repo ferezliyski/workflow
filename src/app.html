@@ -280,6 +280,10 @@ a{color:var(--ink)}
 .actions.send .btn{flex:1;min-width:0;padding:0 10px;line-height:1.2}
 .sec{display:flex;align-items:baseline;gap:6px;margin:6px 2px 10px;font-size:14px;font-weight:800;letter-spacing:.02em}
 .star{margin-left:5px;color:#E0A100}
+.badge.swap,.card-top .badge.swap{background:#7A4FD0;color:#fff;box-shadow:none}
+.prev.swap{background:none;box-shadow:inset 0 0 0 2px #7A4FD0}
+.prev.swap .prev-h{color:#7A4FD0}
+.nosize-btn.swap{border-color:#7A4FD0}
 .badge.twin,.card-top .badge.twin{background:#2F6FD6;color:#fff;box-shadow:none}
 .prev.twin{background:none;box-shadow:inset 0 0 0 2px #2F6FD6}
 .prev.twin .prev-h{color:#2F6FD6}
@@ -548,7 +552,7 @@ function realApi() {
         sb.from('orders').select('*, items(*, item_stages(*))').or(`waybill_at.is.null,waybill_at.gte.${since}`).order('created_at'),
         sb.from('tasks').select('*').order('created_at'),
         sb.from('order_notes').select('*').order('created_at'),
-        sb.from('orders').select('id, num, customer, phone, price, brand, channel, account, created_at, waybill_at, tracking, cancelled_at, ship:shipment->>state, ship_at:shipment->>since, items(name, qty, is_tshirt, price)').order('created_at'),
+        sb.from('orders').select('id, num, customer, phone, price, brand, channel, account, created_at, waybill_at, tracking, cancelled_at, swap_of, ship:shipment->>state, ship_at:shipment->>since, items(name, qty, is_tshirt, price)').order('created_at'),
         sb.from('designs').select('id, brand, name, kind, category, active, product_type_id').order('name'),
         sb.from('stock_levels').select('*'),
         this.loadReturns(),
@@ -700,6 +704,9 @@ const together = list => { const out = [], seen = new Set();
     const k = !o.waybill_at && !o.cancelled_at && phoneKey(o.phone); if (!k) return;
     for (let j = i + 1; j < list.length; j++) { const h = list[j]; if (!seen.has(h.id) && !h.waybill_at && !h.cancelled_at && phoneKey(h.phone) === k) { out.push(h); seen.add(h.id); } } });
   return out; };
+// exchanges (10.12.2026): a new order made from a sent one (orders.swap_of); it is made and sent like any order
+const SWAP_PAY = [['order', 'Плаща само доставка'], ['all', 'Нищо не плаща'], ['cod', 'Наложен платеж + доставка']];
+const swapsOf = o => D.history.filter(h => h.swap_of === o.id && !h.cancelled_at);
 const twinTxt = n => `👥 Още ${n} ${n === 1 ? 'поръчка' : 'поръчки'}`;
 const star = o => otherOrders(o).length ? '<span class="star" title="Поръчвал е и преди" aria-label="Поръчвал е и преди">★</span>' : '';
 const money = v => v == null || v === '' ? '' : `${Number(v).toFixed(2).replace('.', ',')} €`;
@@ -843,6 +850,7 @@ function cardHtml(o) {
   const src = [o.brand, o.channel, o.account].filter(Boolean).join(' · ') + (o.shop_name ? ' ' + o.shop_name : '');
   const badges = [
     twins(o).length ? `<span class="badge twin">${twinTxt(twins(o).length)}</span>` : '',
+    o.swap_of ? '<span class="badge swap">🔁 Замяна</span>' : '',
     o.cancelled_at ? '<span class="badge urgent">Отказана в сайта</span>' : '',
     o.paid || o.paid_manual ? '<span class="badge paid">Платена</span>' : '',
     o.urgent ? '<span class="badge urgent">Спешна</span>' : '',
@@ -983,6 +991,10 @@ function bodyHtml(o) {
       : `<p class="phone-row">${o.phone ? `Телефон: <a href="tel:${e(o.phone.replace(/[^\d+]/g, ''))}">${e(o.phone)}</a>` : '<span class="muted">Няма телефон</span>'}
         ${o.phone ? `<button class="copy" data-act="copy" data-v="${e(o.phone.replace(/[^\d+]/g, ''))}">Копирай</button><a class="viber" href="${e(viberLink(o.phone))}">Отвори във Viber</a>` : ''}
         <button class="link" data-act="phone-edit" data-id="${o.id}">${o.phone ? 'Редактирай' : 'Добави'}</button></p>`}
+    ${o.swap_of ? (() => { const h = D.history.find(x => x.id === o.swap_of), f = h && findOrder(h.id), inner = h ? `<b>${f ? e(itemsOf(f).map(it => (it.qty > 1 ? it.qty + '× ' : '') + it.name).join(', ') || 'Без продукти') : '#' + h.num}</b> · ${e(day(h.created_at))}${h.price != null ? ' · ' + e(money(h.price)) : ''}` : '';
+      return `<div class="prev swap"><p class="prev-h">🔁 Замяна на поръчка</p>${h ? (f ? `<button class="prev-row" data-act="open" data-id="${h.id}">${inner}</button>` : `<p class="prev-row">${inner}</p>`) : ''}</div>`; })() : ''}
+    ${swapsOf(o).length ? `<div class="prev swap"><p class="prev-h">🔁 Има замяна</p>${swapsOf(o).map(h => { const f = findOrder(h.id), inner = `<b>${f ? e(itemsOf(f).map(it => (it.qty > 1 ? it.qty + '× ' : '') + it.name).join(', ') || 'Без продукти') : '#' + h.num}</b> · ${e(day(h.created_at))} · ${h.waybill_at ? 'Изпратена' : f && f.packed_at ? 'Опакована' : 'За правене'}`;
+      return f ? `<button class="prev-row" data-act="open" data-id="${h.id}">${inner}</button>` : `<p class="prev-row">${inner}</p>`; }).join('')}</div>` : ''}
     ${twins(o).length ? `<div class="prev twin"><p class="prev-h">${twinTxt(twins(o).length)} на клиента сега</p>${twins(o).map(h => {
       const f = findOrder(h.id), inner = `<b>${f ? e(itemsOf(f).map(it => (it.qty > 1 ? it.qty + '× ' : '') + it.name).join(', ') || 'Без продукти') : '#' + h.num}</b> · ${e(day(h.created_at))} · ${f && f.packed_at ? 'Опакована' : 'За правене'}${h.price != null ? ' · ' + e(money(h.price)) : ''}`;
       return f ? `<button class="prev-row" data-act="open" data-id="${h.id}">${inner}</button>` : `<p class="prev-row">${inner}</p>`;
@@ -1329,6 +1341,13 @@ function viewOrders() {
       <div class="top"><h1>Задържани <span class="h-n">(${onHold.length})</span></h1></div>
       ${onHold.map(cardHtml).join('')}`;
   }
+  const swaps = activeOrders().filter(o => o.swap_of && !o.packed_at && !o.cancelled_at);
+  if (UI.swapList) {
+    if (!swaps.length) UI.swapList = false;
+    else return `<button class="link back" data-act="swap-list" data-v="">← Поръчки</button>
+      <div class="top"><h1>Замени <span class="h-n">(${swaps.length})</span></h1></div>
+      ${swaps.map(cardHtml).join('')}`;
+  }
   const f = filterData();
   const active = activeFilters().length;
   const searching = UI.searching && UI.q.trim();
@@ -1343,6 +1362,7 @@ function viewOrders() {
     ${waiting.length ? `<button class="nosize-btn" data-act="nosize" data-v="1">⚠ Чакат размер (${waiting.length})<span>Виж ›</span></button>` : ''}
     ${shoot.length ? `<button class="nosize-btn photo" data-act="photo-list" data-v="1">📷 За снимане (${shoot.length})<span>Виж ›</span></button>` : ''}
     ${onHold.length ? `<button class="nosize-btn held" data-act="held-list" data-v="1">📞 Задържани (${onHold.length})<span>Виж ›</span></button>` : ''}
+    ${swaps.length ? `<button class="nosize-btn swap" data-act="swap-list" data-v="1">🔁 Замени (${swaps.length})<span>Виж ›</span></button>` : ''}
     ${f.prods.length > 1 || UI.prod !== 'all' ? `<div class="scroll" id="pcar">${car('all', 'Всички', f.all.length)}${f.prods.map(n => car(n, n, f.prodCounts[n] || 0)).join('')}</div>` : ''}
     ${listPills ? `<div class="pills on-list">${listPills}<span class="fnow-n">${f.shown.length} от ${f.everything.length}</span></div>` : ''}
     ${UI.prod === 'Мини албум' ? albumSum(f.shown) : ''}
@@ -1812,7 +1832,7 @@ function viewStats() {
   const k = UI.statsPeriod, [from, to] = periodRange(k), end = to || new Date(), X = UI.statsX || { goal: 0, rows: null }, open = UI.statsOpen || {};
   const inR = v => { if (!v) return false; const d = new Date(v); return d >= from && d < end; };
   const sumOf = l => l.reduce((a, h) => a + (Number(h.price) || 0), 0), eur = v => money(v) || '0,00 €';
-  const everyone = D.history.filter(h => inR(h.created_at)), cancelled = everyone.filter(h => h.cancelled_at), list = everyone.filter(h => !h.cancelled_at);
+  const swapsIn = D.history.filter(h => h.swap_of && !h.cancelled_at && inR(h.created_at)), everyone = D.history.filter(h => !h.swap_of && inR(h.created_at)), cancelled = everyone.filter(h => h.cancelled_at), list = everyone.filter(h => !h.cancelled_at);
   // the work done in the period: what was sent in it, whenever the order came (the team makes the older orders first)
   const sentNow = D.history.filter(h => !h.cancelled_at && inR(h.waybill_at));
   // the queue: orders that are with us at a moment (came before it, not sent and not cancelled by then)
@@ -1846,14 +1866,14 @@ function viewStats() {
   const done = G.taken.length + G.back.length;
   const whereHtml = () => [row('wait', 'Неизпратени', G.wait.length, eur(sumOf(G.wait))), row('road', 'Изпратени, невзети', G.road.length, eur(sumOf(G.road))), row('taken', 'Взети', G.taken.length, eur(sumOf(G.taken))),
     row('gone', `Върнати${done ? ' · ' + Math.round(G.back.length / done * 100) + '%' : ''}`, G.back.length, eur(sumOf(G.back))),
-    G.unknown.length ? row('unknown', 'Изпратени, без данни', G.unknown.length, eur(sumOf(G.unknown))) : '', cancelled.length ? row('unknown', 'Отказани', cancelled.length, eur(sumOf(cancelled))) : ''].join('');
+    G.unknown.length ? row('unknown', 'Изпратени, без данни', G.unknown.length, eur(sumOf(G.unknown))) : '', cancelled.length ? row('unknown', 'Отказани', cancelled.length, eur(sumOf(cancelled))) : '', swapsIn.length ? row('unknown', 'Замени', swapsIn.length, '') : ''].join('');
   const workHtml = () => { if (!X.rows || X.key !== k) return '<p class="empty">Зареждам…</p>';
     const by = new Map(); X.rows.forEach(r => { const key = r.kind === 'stage' ? 's:' + r.label : r.kind; by.set(key, (by.get(key) || 0) + (r.kind === 'stage' ? Number(r.qty) : Number(r.n))); });
     const out = [['created', 'Въведени поръчки'], ['confirm', 'Потвърдени по телефона'], ...D.stageDefs.filter(d => d.kind !== 'wait').map(d => ['s:' + d.name, d.name]), ['pack', 'Опаковани поръчки'], ['waybill', 'Изпратени поръчки']]
       .filter(([key]) => by.get(key)).map(([key, label]) => row('', label, by.get(key), key.startsWith('s:') ? 'бр.' : '')).join('');
     return out || '<p class="empty">Няма отбелязана работа.</p>'; };
   const cmpHtml = () => { const now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), a = new Date(d0 - 7 * 864e5), b = new Date(d0 - 14 * 864e5);
-    const part = (f, t) => D.history.filter(h => !h.cancelled_at && new Date(h.created_at) >= f && new Date(h.created_at) < t);
+    const part = (f, t) => D.history.filter(h => !h.swap_of && !h.cancelled_at && new Date(h.created_at) >= f && new Date(h.created_at) < t);
     const A = part(a, d0), B = part(b, a), pct = (x, y) => y ? `${x >= y ? '+' : '−'}${Math.min(999, Math.abs(Math.round((x - y) / y * 100)))}%` : '';
     const line = (label, x, y, f) => `<tr><td>${label}</td><td class="v">${e(f(x))}</td><td>${e(f(y))}</td><td class="${x >= y ? 'up' : 'down'}">${pct(x, y)}</td></tr>`;
     return `<div class="tbl-wrap"><table class="cmp"><thead><tr><th></th><th>Тази</th><th>Миналата</th><th></th></tr></thead><tbody>${line('Поръчки', A.length, B.length, String)}${line('Оборот', sumOf(A), sumOf(B), eur)}</tbody></table></div>`; };
@@ -1863,7 +1883,7 @@ function viewStats() {
   const firstSeen = new Map(); D.history.forEach(h => { const key = phoneKey(h.phone); if (key && !firstSeen.has(key)) firstSeen.set(key, h.id); });
   const repeat = list.filter(h => { const key = phoneKey(h.phone); return key && firstSeen.get(key) !== h.id; }).length;
   const monthsHtml = () => { const now = new Date(), rows = [];
-    for (let n = 5; n >= 0; n--) { const a = new Date(now.getFullYear(), now.getMonth() - n, 1), b = new Date(now.getFullYear(), now.getMonth() - n + 1, 1), ms = D.history.filter(h => { const d = new Date(h.created_at); return !h.cancelled_at && d >= a && d < b; });
+    for (let n = 5; n >= 0; n--) { const a = new Date(now.getFullYear(), now.getMonth() - n, 1), b = new Date(now.getFullYear(), now.getMonth() - n + 1, 1), ms = D.history.filter(h => { const d = new Date(h.created_at); return !h.swap_of && !h.cancelled_at && d >= a && d < b; });
       rows.push({ k: `${MONTHS[a.getMonth()]} ${String(a.getFullYear()).slice(2)}`, n: ms.length, sum: sumOf(ms) }); }
     return `<div class="tbl-wrap"><table><thead><tr><th>Месец</th><th>Поръчки</th><th>Оборот</th></tr></thead><tbody>${rows.map(r => `<tr><td>${e(r.k)}</td><td class="${r.n ? 'v' : 'z'}">${r.n || '·'}</td><td class="${r.sum ? 'v' : 'z'}">${r.sum ? e(money(r.sum)) : '·'}</td></tr>`).join('')}</tbody></table></div>`; };
   const goalHtml = () => `<div class="inline goal-in"><input class="field" id="st-goal" inputmode="numeric" value="${X.goal || ''}" autocomplete="off" aria-label="Цел на ден"><button class="copy" data-act="stats-goal">Запази</button></div>`;
@@ -2485,6 +2505,13 @@ function phoneHint(phone) {
   const last = list[0];
   return `★ Поръчвал е преди: ${list.length} ${list.length === 1 ? 'поръчка' : 'поръчки'}, последна #${last.num} от ${e(day(last.created_at))}${last.customer ? ' (' + e(last.customer) + ')' : ''}`;
 }
+function openSwap(o) {
+  openForm();
+  Object.assign(F, { customer: o.customer || '', phone: o.phone || '', recipient: o.recipient || '', address: o.address || '', brand: o.brand || '', channel: o.channel || '', account: o.account || '', swap: { of: o.id, pay: '' },
+    items: itemsOf(o).map(it => Object.assign(blankItem(), { typeId: it.product_type_id && typeOf(it.product_type_id) ? it.product_type_id : 'custom', name: it.name, size: it.size || '', color: it.color || '', qty: it.qty, price: priceInput(it.price), design: it.design || '', custom: !!it.custom_design, note: it.note || '',
+      stages: stagesOf(it).map(x => ({ key: x.stage_key, name: x.name, kind: x.kind, sort: x.sort })) })) });
+  renderForm();
+}
 function openForm() {
   F = { customer: '', phone: '', recipient: '', address: '', price: '', brand: '', channel: '', account: '', due: '', urgent: false, note: '', confirm: null, items: [], edit: blankItem(), err: '', busy: false };
   renderForm();
@@ -2535,7 +2562,7 @@ function renderForm() {
   const pick = (act, kind, cur) => `<div class="chips">${opts(kind).map(o => `<button type="button" class="chip" data-act="${act}" data-v="${e(o.value)}" aria-pressed="${cur === o.value}">${e(o.value)}</button>`).join('')}</div>`;
   const confirm = !!F.confirm;
   sheet.innerHTML = `<div class="sheet"><div class="sheet-in">
-    <div class="sheet-top"><h2>Нова поръчка</h2><button class="link" data-act="f-close">Отказ</button></div>
+    <div class="sheet-top"><h2>${F.swap ? '🔁 Замяна' : 'Нова поръчка'}</h2><button class="link" data-act="f-close">Отказ</button></div>
     <label class="lbl" for="f-customer">Клиент</label><input class="field" id="f-customer" value="${e(F.customer)}" autocomplete="off">
     <label class="lbl" for="f-phone">Телефон</label><input class="field" id="f-phone" type="tel" value="${e(F.phone)}" autocomplete="off">
     <p class="small phone-hint" id="f-phone-hint">${phoneHint(F.phone)}</p>
@@ -2547,9 +2574,10 @@ function renderForm() {
     <span class="lbl">Продукти</span>
     ${F.items.map((it, i) => `<div class="draft"><span>${itemLabelHtml(it)}${parsePrice(it.price) != null ? ' · ' + e(money(parsePrice(it.price) * it.qty)) : ''}<br><span class="small muted">${e(draftStages(it).map(s => s.name).join(' → ') || 'без етапи')}</span></span><button class="link" data-act="f-rm" data-v="${i}">Махни</button></div>`).join('')}
     ${editorHtml()}
+    ${F.swap ? `<span class="lbl">Плащане</span><div class="chips">${SWAP_PAY.map(([v, l]) => `<button type="button" class="chip" data-act="f-swap-pay" data-v="${v}" aria-pressed="${F.swap.pay === v}">${l}</button>`).join('')}</div>` : ''}
     <p class="cod" id="f-total">${e(formTotal())}</p>
     <label class="check"><input type="checkbox" id="f-urgent" ${F.urgent ? 'checked' : ''}>Спешна поръчка</label>
-    <label class="check"><input type="checkbox" id="f-confirm" ${confirm ? 'checked' : ''}>Звъним на клиента за потвърждение</label>
+    ${F.swap ? '' : `<label class="check"><input type="checkbox" id="f-confirm" ${confirm ? 'checked' : ''}>Звъним на клиента за потвърждение</label>`}
     <label class="lbl" for="f-note">Бележка към поръчката</label><textarea class="field" id="f-note" rows="2">${e(F.note)}</textarea>
     <p class="err" role="alert">${e(F.err)}</p>
     <button class="btn wide" data-act="f-save" ${F.busy ? 'disabled' : ''}>Запази поръчката</button>
@@ -2561,6 +2589,7 @@ function renderForm() {
 }
 function formTotal() {
   const all = F.items.concat(F.edit.typeId ? [F.edit] : []).filter(it => parsePrice(it.price) != null);
+  if (F.swap && F.swap.pay && F.swap.pay !== 'cod') return 'Наложен платеж: ' + money(0);
   return all.length ? 'Наложен платеж: ' + money(all.reduce((a, it) => a + parsePrice(it.price) * it.qty, 0)) : '';
 }
 function addDraft() {
@@ -2580,18 +2609,20 @@ async function saveOrder() {
   if (F.edit.typeId) { const m = addDraft(); if (m) { F.err = m; return renderForm(); } }
   if (!F.items.length) { F.err = 'Добави поне един продукт.'; return renderForm(); }
   if (!F.brand || !F.channel) { F.err = opts('brand').length === 1 ? 'Избери канал.' : 'Избери марка и канал.'; return renderForm(); }
+  if (F.swap && !F.swap.pay) { F.err = 'Избери плащане.'; return renderForm(); }
   F.busy = true; F.err = ''; renderForm();
   try {
-    await api.createOrder({
+    const newId = await api.createOrder({
       customer: F.customer.trim(), phone: F.phone.trim(), recipient: F.recipient.trim(), address: F.address.trim(), price: '', brand: F.brand, channel: F.channel,
       account: F.brand === 'Meivi' && F.channel === 'TikTok' ? F.account : '',
-      note: F.note.trim(), urgent: F.urgent, due: F.due, needs_confirm: !!F.confirm,
+      note: F.note.trim(), urgent: F.urgent, due: F.due, needs_confirm: !F.swap && !!F.confirm,
       items: F.items.map(it => ({
         product_type_id: it.typeId === 'custom' ? '' : it.typeId, name: it.name.trim(),
         is_tshirt: !!(typeOf(it.typeId) || {}).is_tshirt, size: it.size, color: it.color, qty: it.qty,
         custom_design: it.custom, note: it.note.trim(), price: priceStr(it.price), design: (it.design || '').trim(), stages: draftStages(it)
       }))
     });
+    if (F.swap && newId) await api.update('orders', newId, { swap_of: F.swap.of, paid_manual: F.swap.pay === 'cod' ? null : F.swap.pay });
     F = null; renderForm(); UI.tab = 'orders'; UI.filter = 'all';
     await refresh(true);
   } catch (x) { F.busy = false; F.err = 'Не успях да запазя поръчката. Провери интернета и опитай пак.'; renderForm(); }
@@ -2606,7 +2637,7 @@ let lastSync = 0, pendingRedraw = false;
 const RECENT_MS = 30 * 864e5;
 const keepInList = o => !o.waybill_at || Date.now() - new Date(o.waybill_at).getTime() < RECENT_MS;
 const lightOf = o => ({ id: o.id, num: o.num, customer: o.customer, phone: o.phone, price: o.price, brand: o.brand, channel: o.channel,
-  account: o.account, created_at: o.created_at, waybill_at: o.waybill_at, tracking: o.tracking, cancelled_at: o.cancelled_at, ship: o.shipment && o.shipment.state || null, ship_at: o.shipment && o.shipment.since || null, items: (o.items || []).map(it => ({ name: it.name, qty: it.qty, is_tshirt: it.is_tshirt, price: it.price })) });
+  account: o.account, created_at: o.created_at, waybill_at: o.waybill_at, tracking: o.tracking, cancelled_at: o.cancelled_at, swap_of: o.swap_of || null, ship: o.shipment && o.shipment.state || null, ship_at: o.shipment && o.shipment.since || null, items: (o.items || []).map(it => ({ name: it.name, qty: it.qty, is_tshirt: it.is_tshirt, price: it.price })) });
 function upsert(list, row, key = 'id') { const i = list.findIndex(x => x[key] === row[key]); if (i >= 0) list[i] = row; else list.push(row); }
 function mergeOrder(o) {
   if (keepInList(o)) upsert(D.orders, o); else D.orders = D.orders.filter(x => x.id !== o.id);
@@ -2734,6 +2765,7 @@ function moreBox(id) {
   if (!o) return closeAsk();
   askBox(`<button class="btn ghost" data-act="task-new" data-order="${o.id}">+ Задача</button>
     <button class="btn ghost" data-act="urgent" data-id="${o.id}">${o.urgent ? 'Махни „спешна“' : 'Отбележи като спешна'}</button>
+    ${o.waybill_at && !o.cancelled_at ? `<button class="btn ghost" data-act="swap" data-id="${o.id}">🔁 Замяна</button>` : ''}
     <button class="btn danger" data-act="delete" data-id="${o.id}">${UI.armed === o.id ? 'Натисни пак, за да изтриеш' : 'Изтрий поръчката'}</button>
     ${isAdmin() && safeUrl(o.shop_url) ? `<a class="btn ghost lnk-btn" href="${e(o.shop_url)}" target="_blank" rel="noopener">Отвори в сайта</a>` : ''}
     <button class="btn dark" data-act="ask-x" data-x="1">Затвори</button>`);
@@ -3114,9 +3146,9 @@ document.addEventListener('click', async ev => {
       if (n < 0) return; if (!undo) toast(`Задържана · ${n} от ${CALL_MAX}`, 'call-no', id);
       return act(() => api.update('orders', id, undo ? { call_tries: n, ...(n ? {} : { call_last: null }) } : { call_tries: n, call_last: new Date().toISOString() })); }
     case 'thumbs': return thumbsBox(id);
-    case 'held-list': UI.heldList = !!v; if (v) { UI.noSize = false; UI.photoList = false; } render(); return window.scrollTo(0, 0);
-    case 'nosize': UI.noSize = !!v; if (v) { UI.photoList = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
-    case 'photo-list': UI.photoList = !!v; if (v) { UI.noSize = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
+    case 'held-list': UI.heldList = !!v; if (v) { UI.noSize = false; UI.photoList = false; UI.swapList = false; } render(); return window.scrollTo(0, 0);
+    case 'nosize': UI.noSize = !!v; if (v) { UI.photoList = false; UI.heldList = false; UI.swapList = false; } render(); return window.scrollTo(0, 0);
+    case 'photo-list': UI.photoList = !!v; if (v) { UI.noSize = false; UI.heldList = false; UI.swapList = false; } render(); return window.scrollTo(0, 0);
     case 'mat-new': UI.matEdit = { mode: 'item', id: null, grp: v, name: '', low: '', err: '' }; return renderPop();
     case 'mat-edit': { const m = UI.mat.list.find(x => x.id === id); if (!m) return; const pr = stockPrice('m:' + id); UI.matEdit = { mode: 'item', id, name: m.name, low: m.low ? String(m.low) : '', price: pr != null ? priceInput(pr) : '', err: '' }; return renderPop(); }
     case 'price-open': { const t = D.types.find(x => x.id === id); if (!t || !isAdmin()) return; const vals = {}; t.colors.forEach(c => t.sizes.forEach(sz => { const pr = stockPrice(`t:${t.id}:${sz}:${c}`); if (pr != null) vals[sz + ':' + c] = priceInput(pr); })); UI.matEdit = { mode: 'prices', typeId: id, vals, err: '' }; return renderPop(); }
@@ -3172,6 +3204,9 @@ document.addEventListener('click', async ev => {
     case 'f-close': F = null; return renderForm();
     case 'f-brand': F.brand = v; return renderForm();
     case 'f-channel': F.channel = v; return renderForm();
+    case 'f-swap-pay': F.swap.pay = v; F.err = ''; return renderForm();
+    case 'swap': { const o = findOrder(id); closeAsk(); if (!o) return; UI.open = null; renderPop(); return openSwap(o); }
+    case 'swap-list': UI.swapList = !!v; if (v) { UI.noSize = false; UI.photoList = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
     case 'f-account': F.account = v; return renderForm();
     case 'f-icancel': F.edit = blankItem(); F.err = ''; return renderForm();
     case 'f-dpick': F.edit.design = v; F.edit.dq = v; setDList('f', ''); return renderForm();

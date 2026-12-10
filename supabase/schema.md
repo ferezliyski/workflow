@@ -61,6 +61,7 @@ Snapshot of the live schema on 2026-11-18. The live database is the source of tr
 
 ## Functions (RPC)
 
+- `orders.swap_of` (10.12.2026): uuid → `orders.id`, on delete set null. Set on an exchange: the sent order it replaces. The app sets it with an update right after `create_order`.
 - `create_order(p jsonb)` inserts an order with its items and their stages in one call.
 - `save_item(p jsonb)` adds or edits an item. With `reset_stages`, it also replaces the item's stages.
 - `shopify_event(p_brand, p_topic, p jsonb)`: the single entry point for Shopify webhooks, service role only. See "Shopify sync" below.
