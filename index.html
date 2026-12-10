@@ -531,7 +531,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261210-1323';
+const VERSION = '20261210-1854';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1009,7 +1009,7 @@ function bodyHtml(o) {
     ${o.paid_manual
       ? `<span class="lbl">Наложен платеж</span><p class="cod">${e(money(o.paid_manual === 'order' ? Number(o.delivery_price || 0) : 0))} <span class="paidtxt">${e(PAID_TXT[o.paid_manual])}</span> <button class="link" data-act="paid" data-v="" data-id="${o.id}">Върни</button></p>`
       : itemsOf(o).some(it => it.price != null)
-      ? `<span class="lbl">${o.paid ? 'Платена с карта' : 'Наложен платеж'}</span><div class="cod-row"><p class="cod">${e(money(codOf(o)))}</p>${payBtn}</div>${o.delivery_price != null ? `<p class="small muted">Продукти ${e(money(o.price))} · Доставка ${e(money(o.delivery_price))}</p>` : ''}`
+      ? `<span class="lbl">${o.paid ? 'Платена с карта' : 'Наложен платеж'}</span><div class="cod-row"><p class="cod">${e(money(o.delivery_price != null ? o.price : codOf(o)))}</p>${payBtn}</div>${o.delivery_price != null ? `<p class="small muted">Общо ${e(money(codOf(o)))} · Доставка ${e(money(o.delivery_price))}</p>` : ''}`
       : `<label class="lbl" for="prc-${o.id}">Цена (наложен платеж), €</label>
     <div class="inline"><input class="field" id="prc-${o.id}" data-field="price" data-id="${o.id}" value="${e(priceInput(o.price))}" inputmode="decimal" autocomplete="off">${payBtn}</div>`}
     ${o.note ? `<p class="small" style="margin-top:8px">${e(o.note)}</p>` : ''}
