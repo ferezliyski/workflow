@@ -11,6 +11,7 @@ async () => { const A = window.__mockApi, db = window.__db;
   const order = (customer, phone, it) => A.createOrder({ customer, phone, recipient: '', address: 'София', price: '', brand: 'Meivi', channel: 'Сайт', account: '', note: '', urgent: false, due: '', needs_confirm: false, items: [it] });
   await order('Мария Петрова', '0888 111 222', tee('Мъжка Meivi', 't2')); await order('Петър Между', '0877 555 444', tee('Мъжка Meivi', 't2')); await order('Мария Петрова', '0888111222', tee('Дамска Meivi', 't3')); await order('Мария Петрова', '+359888111222', tee('Худи', 't4'));
   await order('Иван Иванов', '0899 000 111', tee('Мъжка Meivi', 't2')); await order('Мария Петрова', '0888 111 222', tee('Oversize Meivi', 't1'));
+  await order('Само Две', '0885 222 333', tee('Мъжка Meivi', 't2')); await order('Само Две', '0885222333', tee('Дамска Meivi', 't3'));
   const M = db.orders.filter(o => o.customer === 'Мария Петрова'); M[3].waybill_at = '2026-11-20T10:00:00Z'; M[3].packed_at = '2026-11-20T09:00:00Z';
   return [M.slice(0, 3).map(o => o.id), true]; }
 """
@@ -26,6 +27,7 @@ with sync_playwright() as p:
         page.fill('#a-email', 'a@b.bg'); page.fill('#a-pass', 'pass123'); page.click('#auth-form button[type=submit]'); page.wait_for_timeout(800)
         print('  order of the cards:', page.locator('.card .who').all_inner_texts())
         print(theme, width, 'badges:', page.locator('.badge.twin').all_inner_texts(), '| sent order seeded:', has_sent)
+        print('  stars (only the one with an order sent earlier):', page.evaluate("[...new Set([...document.querySelectorAll('.card')].filter(c => c.querySelector('.star')).map(c => c.querySelector('.who').textContent.replace('★', '').trim()))]"), '| two open orders, no star, badge:', page.evaluate("[...document.querySelectorAll('.card')].filter(c => c.querySelector('.who').textContent.includes('Само Две')).map(c => [!!c.querySelector('.star'), !!c.querySelector('.badge.twin')].join())"))
         page.screenshot(path=SHOTS + f'twins-list-{width}.png')
         page.evaluate(f"document.querySelector('.card[data-id=\"{ids[0]}\"]').click()"); page.wait_for_timeout(400)
         print('  in the order:', page.locator('#pop .prev.twin').inner_text().replace('\n', ' | '))

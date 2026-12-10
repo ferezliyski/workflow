@@ -708,7 +708,10 @@ const together = list => { const out = [], seen = new Set();
 const SWAP_PAY = [['order', 'Плаща само доставка'], ['all', 'Нищо не плаща'], ['cod', 'Наложен платеж + доставка']];
 const swapsOf = o => D.history.filter(h => h.swap_of === o.id && !h.cancelled_at);
 const twinTxt = n => `👥 Още ${n} ${n === 1 ? 'поръчка' : 'поръчки'}`;
-const star = o => otherOrders(o).length ? '<span class="star" title="Поръчвал е и преди" aria-label="Поръчвал е и преди">★</span>' : '';
+// a returning customer: an earlier order of theirs was already sent before this one came in (two orders open at the same time, or an exchange, are not a return)
+const isBefore = (h, o) => !h.cancelled_at && !!h.waybill_at && new Date(h.waybill_at) < new Date(o.created_at) && h.id !== o.swap_of;
+const earlier = o => o.swap_of ? [] : otherOrders(o).filter(h => isBefore(h, o));
+const star = o => earlier(o).length ? '<span class="star" title="Поръчвал е и преди" aria-label="Поръчвал е и преди">★</span>' : '';
 const money = v => v == null || v === '' ? '' : `${Number(v).toFixed(2).replace('.', ',')} €`;
 const PAID_TXT = { order: 'Платена поръчка · доставката е за клиента', all: 'Платена поръчка и доставка' };
 const priceInput = v => v == null ? '' : String(v).replace('.', ',');
@@ -999,7 +1002,7 @@ function bodyHtml(o) {
       const f = findOrder(h.id), inner = `<b>${f ? e(itemsOf(f).map(it => (it.qty > 1 ? it.qty + '× ' : '') + it.name).join(', ') || 'Без продукти') : '#' + h.num}</b> · ${e(day(h.created_at))} · ${f && f.packed_at ? 'Опакована' : 'За правене'}${h.price != null ? ' · ' + e(money(h.price)) : ''}`;
       return f ? `<button class="prev-row" data-act="open" data-id="${h.id}">${inner}</button>` : `<p class="prev-row">${inner}</p>`;
     }).join('')}</div>` : ''}
-    ${otherOrders(o).filter(h => !twins(o).includes(h)).length ? `<div class="prev"><p class="prev-h">★ Други поръчки на клиента</p>${otherOrders(o).filter(h => !twins(o).includes(h)).map(h => {
+    ${otherOrders(o).filter(h => !twins(o).includes(h)).length ? `<div class="prev"><p class="prev-h">${earlier(o).length ? '★ ' : ''}Други поръчки на клиента</p>${otherOrders(o).filter(h => !twins(o).includes(h)).map(h => {
       const st = h.waybill_at ? `Изпратена ${e(day(h.waybill_at))}${h.tracking ? ' · ' + e(h.tracking) : ''}` : 'Активна';
       const inner = `<b>#${h.num}</b> · ${e(day(h.created_at))} · ${st}${h.price != null ? ' · ' + e(money(h.price)) : ''}`;
       return findOrder(h.id) ? `<button class="prev-row" data-act="open" data-id="${h.id}">${inner}</button>` : `<p class="prev-row">${inner}</p>`;
@@ -1880,8 +1883,8 @@ function viewStats() {
   const prodMap = new Map(); list.forEach(h => (h.items || []).forEach(it => prodMap.set(it.name, (prodMap.get(it.name) || 0) + (it.qty || 1))));
   const prods = [...prodMap.entries()].map(([kk, v]) => ({ k: kk, v })).sort((a, b) => b.v - a.v);
   const chans = groupBy(list, h => h.channel), accs = groupBy(list.filter(h => h.channel === 'TikTok'), h => h.account || 'Без акаунт');
-  const firstSeen = new Map(); D.history.forEach(h => { const key = phoneKey(h.phone); if (key && !firstSeen.has(key)) firstSeen.set(key, h.id); });
-  const repeat = list.filter(h => { const key = phoneKey(h.phone); return key && firstSeen.get(key) !== h.id; }).length;
+  const byPhone = new Map(); D.history.forEach(h => { const key = phoneKey(h.phone); if (key) byPhone.set(key, (byPhone.get(key) || []).concat(h)); });
+  const repeat = list.filter(h => { const key = phoneKey(h.phone); return key && !h.swap_of && byPhone.get(key).some(x => x.id !== h.id && isBefore(x, h)); }).length;
   const monthsHtml = () => { const now = new Date(), rows = [];
     for (let n = 5; n >= 0; n--) { const a = new Date(now.getFullYear(), now.getMonth() - n, 1), b = new Date(now.getFullYear(), now.getMonth() - n + 1, 1), ms = D.history.filter(h => { const d = new Date(h.created_at); return !h.swap_of && !h.cancelled_at && d >= a && d < b; });
       rows.push({ k: `${MONTHS[a.getMonth()]} ${String(a.getFullYear()).slice(2)}`, n: ms.length, sum: sumOf(ms) }); }
@@ -2501,9 +2504,9 @@ const blankItem = () => ({ typeId: '', name: '', size: '', color: '', qty: 1, pr
 function phoneHint(phone) {
   const k = phoneKey(phone);
   const list = k ? D.history.filter(h => phoneKey(h.phone) === k).sort((a, b) => b.num - a.num) : [];
-  if (!list.length) return '';
-  const last = list[0];
-  return `★ Поръчвал е преди: ${list.length} ${list.length === 1 ? 'поръчка' : 'поръчки'}, последна #${last.num} от ${e(day(last.created_at))}${last.customer ? ' (' + e(last.customer) + ')' : ''}`;
+  const sent = list.filter(h => h.waybill_at && !h.cancelled_at), open = list.filter(h => !h.waybill_at && !h.cancelled_at);
+  const last = sent[0], now = open.length ? `👥 Има ${open.length} ${open.length === 1 ? 'активна поръчка' : 'активни поръчки'} сега${open[0].customer ? ' (' + e(open[0].customer) + ')' : ''}` : '';
+  return [now, last ? `★ Поръчвал е преди: ${sent.length} ${sent.length === 1 ? 'поръчка' : 'поръчки'}, последна от ${e(day(last.created_at))}${last.customer ? ' (' + e(last.customer) + ')' : ''}` : ''].filter(Boolean).join(' · ');
 }
 function openSwap(o) {
   openForm();
