@@ -531,7 +531,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261209-2030';
+const VERSION = '20261210-1323';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1218,7 +1218,9 @@ function filterData() {
   const order = ['Чака клиента', ...D.stageDefs.map(s => s.name), 'На снимане', 'За опаковане', 'За товарителница'];
   if (UI.filter !== 'all' && !counts[UI.filter]) counts[UI.filter] = 0;
   const tags = Object.keys(counts).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
-  const staged = UI.filter === 'all' ? list : list.filter(o => orderTags(o).includes(UI.filter));
+  // a card whose last stage was just finished here stays in the filtered list until it is packed, so the same person packs it without changing the filter
+  const kept = o => !!UI.keep && UI.keep.f === UI.filter && UI.keep.ids.includes(o.id) && itemsOf(o).every(it => itemState(it).code === 'ready');
+  const staged = UI.filter === 'all' ? list : list.filter(o => orderTags(o).includes(UI.filter) || kept(o));
   const isPaid = o => !!(o.paid || o.paid_manual), urgentN = staged.filter(o => o.urgent).length, lateN = staged.filter(isLate).length, paidN = staged.filter(isPaid).length;
   const shown = staged.filter(o => (!UI.onlyUrgent || o.urgent) && (!UI.onlyLate || isLate(o)) && (!UI.onlyPaid || isPaid(o)));
   // models of every group, so a model can be picked straight from the product list
@@ -2847,10 +2849,10 @@ document.addEventListener('click', async ev => {
       if (UI.armed !== 'req:' + id) { UI.armed = 'req:' + id; return render(); }
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
       return act(() => api.remove('material_requests', id));
-    case 'tab': UI.stockSort = false; if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
+    case 'tab': UI.stockSort = false; UI.keep = null; if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
       UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'stats' && isAdmin()) setTimeout(loadStats, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
-    case 'filter': UI.filter = v; UI.stageOpen = false; return render();
+    case 'filter': UI.filter = v; UI.keep = null; UI.stageOpen = false; return render();
     case 'brand': UI.brand = v; return render();
     case 'prod-car': UI.prod = UI.prod === v ? 'all' : v; UI.sub = 'all'; return render();
     case 'prod': UI.prod = v; UI.sub = 'all'; UI.prodOpen = false; return render();
@@ -3018,6 +3020,7 @@ document.addEventListener('click', async ev => {
       let it, s;
       D.orders.some(o => o.items.some(i => { const f = i.item_stages.find(x => x.id === id); if (f) { it = i; s = f; } return !!f; }));
       if (!s) return;
+      if (UI.tab === 'orders' && UI.filter !== 'all' && !s.done_at) { const ord = D.orders.find(o => o.items.includes(it)); if (!UI.keep || UI.keep.f !== UI.filter) UI.keep = { f: UI.filter, ids: [] }; if (ord && !UI.keep.ids.includes(ord.id)) UI.keep.ids.push(ord.id); }
       const all = stagesOf(it), at = all.findIndex(x => x.id === id);
       const now = new Date().toISOString();
       const targets = s.done_at ? all.slice(at).filter(x => x.done_at) : all.slice(0, at + 1).filter(x => !x.done_at);
