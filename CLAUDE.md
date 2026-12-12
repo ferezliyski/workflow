@@ -15,7 +15,7 @@ The company also has a UV printer, a CO2 laser and a 3D printer.
 Orders come in manually from TikTok, Instagram, Messenger, Viber, the website and the phone. The app tracks each product through its production stages, from entry to sending.
 
 - Live at GitHub Pages: https://ferezliyski.github.io/workflow/ (repo `ferezliyski/workflow`, branch `main`, served from the root). People use it from the phone home screen and from the computer (Safari and Opera on a Mac).
-- Data and login: Supabase project `aetwuxgetazirjnacnuu` in the separate org **"Workflow"**, on the free plan. See `supabase/schema.md`. Change the schema only through migrations, and check advisors after each change.
+- Data and login: Supabase project `aetwuxgetazirjnacnuu`. Since 12.12.2026 it is in the org **"Meivi"** (Pro plan) together with the shop's two projects: the owner moved it so the database connector sees everything without switching; address and keys did not change. The empty org "Workflow" may be deleted by the owner. See `supabase/schema.md`. Change the schema only through migrations, and check advisors after each change.
 - Owner = the only admin (`members.is_admin`). Everyone else is a member.
 
 ## Repo layout
@@ -74,9 +74,9 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - Finishing a stage also finishes the earlier ones; undoing one undoes the later ones.
   - "Custom task": a product name typed by hand, with the stages picked by hand.
 - **T-shirts and hoodies:**
-  - The names in the orders are our own ("Мъжка Meivi"…), not the blank's model; the model is in `product_types.model` and is shown only in "Склад" under the name (6.12.2026). Now: Oversize Meivi = Rolly Bull, Мъжка Meivi = Rolly Stafford, Дамска Meivi = Rolly Capri. If the owner says a product now uses another blank, swap them: the new model goes behind the product's name, the old one moves to "Други тениски" with what is on the shelf.
-  - "Други тениски" (`grp`, 6.12.2026): blanks used only in special cases, picked in manual orders like any t-shirt and counted in the stock the same way: Rolly Chow XS–3XL, Creator 2.0 and Blaster 2.0 (Stanley and Stella, both 2XS–3XL; Blaster was "Oversize Slash" until 7.12.2026), Rolly Stafford kids and Rolly Extreme kids 3/4–11/12. No designs in the catalogue for them.
-  - Oversize Meivi XS–3XL (3XL added 6.12.2026; sizes live only in `product_types.sizes`).
+  - The names in the orders are our own ("Мъжка Meivi"…), not the blank's model; the model is in `product_types.model` and is shown only in "Склад" under the name (6.12.2026). Now: Meivi Premium = Stanley and Stella Blaster 2.0, Мъжка Meivi = Rolly Stafford, Дамска Meivi = Rolly Capri. **12.12.2026:** the shop opened the section "Meivi Premium" (the Slash designs, oversize, on Blaster 2.0); "Oversize Meivi" on Rolly Bull is no longer sold, so the standard Meivi t-shirts are only Мъжка and Дамска. In the database the Blaster 2.0 row was renamed to "Meivi Premium" (grp "Тениски", keeps its stock and prices) and the Oversize Meivi row to "Rolly Bull" (grp "Други тениски", keeps its stock; old orders keep the name "Oversize Meivi"). The shop's Premium designs (category "Meivi Premium", 108 on that day) carry `designs.product_type_id` = Meivi Premium, so they are offered only for that product and not for Мъжка/Дамска; the 96 old Slash designs stay switched off. If the owner says a product now uses another blank, swap them: the new model goes behind the product's name, the old one moves to "Други тениски" with what is on the shelf.
+  - "Други тениски" (`grp`, 6.12.2026): blanks used only in special cases, picked in manual orders like any t-shirt and counted in the stock the same way: Rolly Chow XS–3XL, Rolly Bull XS–3XL (was "Oversize Meivi" until 12.12.2026), Creator 2.0 (Stanley and Stella, 2XS–3XL; Blaster 2.0 was here until it became "Meivi Premium"), Rolly Stafford kids and Rolly Extreme kids 3/4–11/12. No designs in the catalogue for them.
+  - Meivi Premium 2XS–3XL (sizes live only in `product_types.sizes`).
   - Мъжка/Дамска Meivi S–3XL.
   - Худи XS–3XL.
   - Colours black and white for now. T-shirt variants are grouped in the filters.

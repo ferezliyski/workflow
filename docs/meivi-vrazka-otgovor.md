@@ -23,7 +23,7 @@ Please add:
 
 How Workflow reads the fields, so you can check it matches:
 
-- `cut`: "Мъжка" → Мъжка Meivi, "Дамска" → Дамска Meivi, "Оувърсайз" → Oversize Meivi. Any other value on a `tee` arrives as an unknown product, so tell me before adding a new cut.
+- `cut`: "Мъжка" → Мъжка Meivi, "Дамска" → Дамска Meivi, "Оувърсайз" → Meivi Premium (since 12.12.2026; a product of the section "Meivi Premium" becomes Meivi Premium whatever its cut; Oversize Meivi on Rolly Bull is gone). Any other value on a `tee` arrives as an unknown product, so tell me before adding a new cut.
 - `size`: XXL and 2XL are the same, XXXL and 3XL too. Sizes in Workflow: XS–2XL (oversize), S–3XL (men's, women's), XS–3XL (hoodie).
 - `color`: matched by the first three letters ("Черен" → black, "Бял" → white). A new colour needs a word here first.
 - `name`: the leading "Тениска", "Тениски", "Худи", "Худита" is cut off to get the design name ("Тениска Овен" → "Овен"). Keep that naming.
