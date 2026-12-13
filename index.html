@@ -210,6 +210,11 @@ td.miss{background:#f6c445;color:#1b1b1b;border-radius:6px;white-space:nowrap}
 .miss-row:last-child{border-bottom:0}
 .card-top .badge.bad{background:var(--on-band);color:var(--band);box-shadow:none}
 .prod{padding:10px 14px;border-top:1px solid var(--line)}
+/* the customer's note (orders.note): on the card and in the order, so it is not missed when the product is made */
+.cnote{margin:0;padding:9px 14px 9px 11px;border-top:1px solid var(--line);border-left:3px solid var(--accent);font-size:13.5px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;white-space:pre-line}
+.prev.cnote-in{background:none;box-shadow:inset 0 0 0 2px var(--accent)}
+.prev.cnote-in .prev-h{color:var(--accent)}
+.cnote-txt{margin:4px 0 0;font-weight:700;overflow-wrap:anywhere;white-space:pre-line}
 .card-top + .prod{border-top:0}
 .prod-name{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:700}
 .dots{display:inline-flex;gap:4px;flex:none}
@@ -535,7 +540,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261210-2141';
+const VERSION = '20261213-1018';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -900,7 +905,7 @@ function cardHtml(o) {
       <div class="row1 ${thumbsOf(o).length ? 'has-thumb' : ''}">${ageHtml(o)}<span class="who">${e(o.customer || 'Без име')}${star(o)}</span><span class="src">${e(src)}</span>${thumbsOf(o).length ? `<button class="thumb-btn" data-act="thumbs" data-id="${o.id}" aria-label="Снимка на продукта">🖼</button>` : ''}</div>
       ${badges ? `<div class="badges">${badges}</div>` : ''}
     </div>
-    ${rows}${orderRow ? `<div class="prod">${orderRow}</div>` : ''}
+    ${o.note ? `<p class="cnote">✎ ${e(o.note)}</p>` : ''}${rows}${orderRow ? `<div class="prod">${orderRow}</div>` : ''}
   </article>`;
 }
 
@@ -1027,7 +1032,7 @@ function bodyHtml(o) {
       ? `<span class="lbl">${o.paid ? 'Платена с карта' : 'Наложен платеж'}</span><div class="cod-row"><p class="cod">${e(money(o.delivery_price != null ? o.price : codOf(o)))}</p>${payBtn}</div>${o.delivery_price != null ? `<p class="small muted">Общо ${e(money(codOf(o)))} · Доставка ${e(money(o.delivery_price))}</p>` : ''}`
       : `<label class="lbl" for="prc-${o.id}">Цена (наложен платеж), €</label>
     <div class="inline"><input class="field" id="prc-${o.id}" data-field="price" data-id="${o.id}" value="${e(priceInput(o.price))}" inputmode="decimal" autocomplete="off">${payBtn}</div>`}
-    ${o.note ? `<p class="small" style="margin-top:8px">${e(o.note)}</p>` : ''}
+    ${o.note ? `<div class="prev cnote-in"><p class="prev-h">✎ ${o.shop_order_id ? 'Бележка от клиента' : 'Бележка'}</p><p class="cnote-txt">${e(o.note)}</p></div>` : ''}
     ${o.needs_confirm ? `<div class="steps" style="margin-top:12px">${stepBtn('confirm', o.id, 'Клиентът потвърди по телефона', o.confirmed_at, o.confirmed_by, 'wait')}</div>` : ''}
     ${items}
     <div class="sep"><div class="steps">
