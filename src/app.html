@@ -128,6 +128,7 @@ label.lbl,.lbl{display:block;margin:14px 0 6px;font-size:13px;font-weight:700;co
 .mat-in label{flex:1;font-weight:700;font-size:14px}
 .mat-in .field{width:90px;flex:none;text-align:center}
 .ret{margin-top:4px;color:#1f8a4c;font-weight:800;font-size:13px}
+.mycar{margin:4px 0 6px;display:block;width:fit-content;padding:3px 9px;border-radius:8px;background:var(--accent);color:#fff;font-weight:800;font-size:13px}
 :root[data-theme="dark"] .ret{color:#4cc27f}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ret{color:#4cc27f}}
 .ret-btn{margin:8px 0 4px;background:#1f8a4c;color:#fff;min-height:40px;font-size:14px}
@@ -882,7 +883,7 @@ function cardHtml(o) {
     else if (st.code === 'ready') action = allReady ? '' : '<p class="ready waiting">✓ Готов</p>';
     else action = nowRow(next.name, next.kind, 'stage', next.id, next.kind === 'wait' ? 'Одобри' : 'Напред');
     const retRow = !done && retCovers(it) ? '<p class="ret">↩ Има в Returns</p>' : '';
-    return `<div class="prod"><p class="prod-name"><span>${itemLabelHtml(it)}</span>${dots(it, !done && !unconfirmed(o) && st.code === 'ready' && !allReady)}</p>${it.note ? `<p class="small muted">${e(it.note)}</p>` : ''}${retRow}${action}</div>`;
+    return `<div class="prod"><p class="prod-name"><span>${itemLabelHtml(it)}</span>${dots(it, !done && !unconfirmed(o) && st.code === 'ready' && !allReady)}</p>${myCar(it) ? '<p class="mycar">🚗 С моя автомобил</p>' : ''}${noteRest(it) ? `<p class="small muted">${e(noteRest(it))}</p>` : ''}${retRow}${action}</div>`;
   }).join('');
   let orderRow = '';
   if (done) orderRow = `<p class="ready">✓ Завършена${o.tracking ? ' · ' + e(o.tracking) : ''}</p>`;
@@ -986,8 +987,9 @@ function bodyHtml(o) {
       ${retTaken(it).length ? `<p class="ret">↩ Взета от Returns <button class="link" data-act="ret-undo" data-id="${it.id}">Върни</button></p>`
         : !o.waybill_at && retCovers(it) ? `<button class="btn ret-btn" data-act="ret-take" data-id="${it.id}">↩ Вземи от Returns</button>` : ''}
       ${it.custom_design ? '<p class="small muted">Персонален дизайн</p>' : ''}
-      ${it.note ? `<p class="small">${e(it.note)}</p>` : ''}
-      ${thumbsOf(o).includes(it) ? `<button class="copy lnk" data-act="thumbs" data-id="${o.id}">🖼 Снимка</button> ` : ''}${safeUrl(it.link) ? `<a class="copy lnk" href="${e(it.link)}" target="_blank" rel="noopener">Снимки на клиента</a>` : ''}
+      ${myCar(it) ? '<p class="mycar">🚗 С моя автомобил</p>' : ''}
+      ${noteRest(it) ? `<p class="small">${e(noteRest(it))}</p>` : ''}
+      ${thumbsOf(o).includes(it) ? `<button class="copy lnk" data-act="thumbs" data-id="${o.id}">🖼 Снимка</button> ` : ''}${safeUrl(it.link) ? `<a class="copy lnk" href="${e(it.link)}" target="_blank" rel="noopener">${myCar(it) ? 'Снимка на колата' : 'Снимки на клиента'}</a>` : ''}
       <div class="steps">${steps}${photo}</div></div>`;
   }).join('') + (UI.itemEdit && UI.itemEdit.orderId === o.id && !UI.itemEdit.itemId
     ? `<div class="item">${itemEditorHtml(o)}</div>`
@@ -1179,7 +1181,7 @@ function stockPlan() {
   pendingBlanks().forEach(it => {
     // a made t-shirt from Returns that matches covers the item: it needs no blank and does not wait
     const k0 = retKey(it.product_type_id, it.design, it.size, it.color), hit = free.filter(r => retKey(r.product_type_id, r.design, r.size, r.color) === k0);
-    if (hit.length >= it.qty) { const ids = hit.slice(0, it.qty).map(r => r.id); covered.set(it.id, ids); ids.forEach(id => free.splice(free.findIndex(r => r.id === id), 1)); return; }
+    if (hit.length >= it.qty && !myCar(it)) { const ids = hit.slice(0, it.qty).map(r => r.id); covered.set(it.id, ids); ids.forEach(id => free.splice(free.findIndex(r => r.id === id), 1)); return; }
     if (!stockCounted(it.product_type_id)) return;
     const k = stockKey(it.product_type_id, it.size, it.color), left = stockQty(it.product_type_id, it.size, it.color) - (used[k] || 0);
     if (left >= it.qty) used[k] = (used[k] || 0) + it.qty; else waiting.add(it.id);
@@ -1190,6 +1192,9 @@ function stockPlan() {
 }
 const missingFor = it => stockPlan().waiting.has(it.id);
 const retKey = (t, d, sz, c) => [t, String(d || '').trim().toLowerCase(), sz, c].join('|');
+// shop option "С моя автомобил": the print is made with the customer's car, never with the standard design
+const myCar = it => /моя автомобил/i.test(it.note || '');
+const noteRest = it => myCar(it) ? String(it.note).split(' · ').filter(x => !/моя автомобил/i.test(x)).join(' · ') : it.note;
 const retCovers = it => stockPlan().covered.get(it.id);
 const retTaken = it => (D.returns || []).filter(r => r.used_item_id === it.id);
 // an order waits for a size while a product that is not yet made has no blank left
