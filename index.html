@@ -128,7 +128,7 @@ label.lbl,.lbl{display:block;margin:14px 0 6px;font-size:13px;font-weight:700;co
 .mat-in label{flex:1;font-weight:700;font-size:14px}
 .mat-in .field{width:90px;flex:none;text-align:center}
 .ret{margin-top:4px;color:#1f8a4c;font-weight:800;font-size:13px}
-.mycar{margin:4px 0 6px;display:block;width:fit-content;padding:3px 9px;border-radius:8px;background:var(--accent);color:#fff;font-weight:800;font-size:13px}
+.mycar{margin:4px 0 6px;display:block;width:fit-content;max-width:100%;overflow-wrap:anywhere;padding:3px 9px;border-radius:8px;background:var(--accent);color:#fff;font-weight:800;font-size:13px}
 :root[data-theme="dark"] .ret{color:#4cc27f}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ret{color:#4cc27f}}
 .ret-btn{margin:8px 0 4px;background:#1f8a4c;color:#fff;min-height:40px;font-size:14px}
@@ -541,7 +541,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261214-1453';
+const VERSION = '20261214-1606';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -894,7 +894,7 @@ function cardHtml(o) {
     else if (st.code === 'ready') action = allReady ? '' : '<p class="ready waiting">✓ Готов</p>';
     else action = nowRow(next.name, next.kind, 'stage', next.id, next.kind === 'wait' ? 'Одобри' : 'Напред');
     const retRow = !done && retCovers(it) ? '<p class="ret">↩ Има в Returns</p>' : '';
-    return `<div class="prod"><p class="prod-name"><span>${itemLabelHtml(it)}</span>${dots(it, !done && !unconfirmed(o) && st.code === 'ready' && !allReady)}</p>${myCar(it) ? '<p class="mycar">🚗 С моя автомобил</p>' : ''}${noteRest(it) ? `<p class="small muted">${e(noteRest(it))}</p>` : ''}${retRow}${action}</div>`;
+    return `<div class="prod"><p class="prod-name"><span>${itemLabelHtml(it)}</span>${dots(it, !done && !unconfirmed(o) && st.code === 'ready' && !allReady)}</p>${flagHtml(it)}${noteRest(it) ? `<p class="small muted">${e(noteRest(it))}</p>` : ''}${retRow}${action}</div>`;
   }).join('');
   let orderRow = '';
   if (done) orderRow = `<p class="ready">✓ Завършена${o.tracking ? ' · ' + e(o.tracking) : ''}</p>`;
@@ -998,7 +998,7 @@ function bodyHtml(o) {
       ${retTaken(it).length ? `<p class="ret">↩ Взета от Returns <button class="link" data-act="ret-undo" data-id="${it.id}">Върни</button></p>`
         : !o.waybill_at && retCovers(it) ? `<button class="btn ret-btn" data-act="ret-take" data-id="${it.id}">↩ Вземи от Returns</button>` : ''}
       ${it.custom_design ? '<p class="small muted">Персонален дизайн</p>' : ''}
-      ${myCar(it) ? '<p class="mycar">🚗 С моя автомобил</p>' : ''}
+      ${flagHtml(it)}
       ${noteRest(it) ? `<p class="small">${e(noteRest(it))}</p>` : ''}
       ${thumbsOf(o).includes(it) ? `<button class="copy lnk" data-act="thumbs" data-id="${o.id}">🖼 Снимка</button> ` : ''}${safeUrl(it.link) ? `<a class="copy lnk" href="${e(it.link)}" target="_blank" rel="noopener">${myCar(it) ? 'Снимка на колата' : 'Снимки на клиента'}</a>` : ''}
       <div class="steps">${steps}${photo}</div></div>`;
@@ -1205,7 +1205,10 @@ const missingFor = it => stockPlan().waiting.has(it.id);
 const retKey = (t, d, sz, c) => [t, String(d || '').trim().toLowerCase(), sz, c].join('|');
 // shop option "С моя автомобил": the print is made with the customer's car, never with the standard design
 const myCar = it => /моя автомобил/i.test(it.note || '');
-const noteRest = it => myCar(it) ? String(it.note).split(' · ').filter(x => !/моя автомобил/i.test(x)).join(' · ') : it.note;
+// the book box: a lid text other than "MEIVI" is the customer's own words, so the ready lid must not be packed
+const lidText = it => { const m = /Надпис на капака:\s*([^·\n]+)/i.exec(it.note || ''), v = m ? m[1].trim() : ''; return v && v.toUpperCase() !== 'MEIVI' ? v : ''; };
+const flagHtml = it => (myCar(it) ? '<p class="mycar">🚗 С моя автомобил</p>' : '') + (lidText(it) ? `<p class="mycar">✎ Свой надпис: ${e(lidText(it))}</p>` : '');
+const noteRest = it => myCar(it) || lidText(it) ? String(it.note).split(' · ').filter(x => !/моя автомобил/i.test(x) && !(lidText(it) && /^Надпис на капака:/i.test(x))).join(' · ') : it.note;
 const retCovers = it => stockPlan().covered.get(it.id);
 const retTaken = it => (D.returns || []).filter(r => r.used_item_id === it.id);
 // an order waits for a size while a product that is not yet made has no blank left
