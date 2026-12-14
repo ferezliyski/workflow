@@ -333,6 +333,9 @@ table.cmp td.down{color:var(--accent);font-weight:800}
 .block h2 .link{font-size:13px;font-weight:600}
 .fin-t td,.fin-t th{font-size:12.5px;padding-left:3px;padding-right:3px}
 .fin-t td.v,.fin-t td.z{white-space:nowrap}
+.fin-by{margin:10px 0 2px;flex-wrap:nowrap;gap:6px}
+.fin-by .chip{flex:1 1 0;min-width:0;padding-left:4px;padding-right:4px}
+.fin-by-t{min-height:299px}
 .fin-t td small{display:block;font-weight:500;color:var(--soft);font-size:11.5px}
 .block h2 .acc{appearance:none;flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;margin:-6px 0;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .block h2 .acc i{font-style:normal;font-size:20px;font-weight:500;color:var(--soft);min-width:20px;text-align:center}
@@ -541,7 +544,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261214-1606';
+const VERSION = '20261214-1946';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -2031,9 +2034,16 @@ function viewFinance() {
     const c = costOf(name), mar = c == null ? null : r.rev - c * r.n;
     const cell = v => `<td class="${v == null ? 'z' : 'v'} ${v < 0 ? 'neg' : ''}">${v == null ? '·' : e(eur(v)) + (r.rev > 0 ? `<small>${Math.round(v / r.rev * 100)}%</small>` : '')}</td>`;
     return `<tr><td>${e(name)}<small>${r.n} бр. · ${e(eur(r.rev))}</small></td>${cell(mar)}</tr>`; }).join('');
+  const nowKey = ym(new Date()), by = UI.finBy || 'm';
+  // the table at the bottom: the last 6 months, the last 8 quarters or every year with entries, up to the chosen month
+  const span = (label, keys) => keys.filter(k => k <= nowKey).map(finMonth).reduce((t, r) => { t.income += r.income; t.spent += r.spent; t.profit += r.profit; return t; }, { label, income: 0, spent: 0, profit: 0 });
   const months = [];
-  for (let i = 5; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); months.push(finMonth(ym(d))); }
-  const nowKey = ym(new Date()), open = UI.finOpen || {}, debts = debtsSorted(), monthlyDue = debts.filter(r => r.left > 0).reduce((t, r) => t + Number(r.d.monthly), 0);
+  if (!(UI.finOpen || {}).months) { /* closed: nothing to count */ }
+  else if (by === 'q') for (let i = 7; i >= 0; i--) { const d = new Date(y, Math.floor((m - 1) / 3) * 3 - i * 3, 1), q = d.getMonth() / 3 + 1; months.push(span(`${q} тр. ${String(d.getFullYear()).slice(2)}`, [0, 1, 2].map(n => ym(new Date(d.getFullYear(), d.getMonth() + n, 1))))); }
+  else if (by === 'y') { const y0 = Math.min(y, ...UI.fin.expenses.map(x => Number(String(x.spent_on).slice(0, 4))).filter(Boolean)); for (let yy = y0; yy <= y; yy++) months.push(span(String(yy), Array.from({ length: 12 }, (_, n) => ym(new Date(yy, n, 1))))); }
+  else for (let i = 5; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); months.push(span(`${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, [ym(d)])); }
+  const byChip = (v, l) => `<button class="chip" data-act="fin-by" data-v="${v}" aria-pressed="${by === v}">${l}</button>`;
+  const open = UI.finOpen || {}, debts = debtsSorted(), monthlyDue = debts.filter(r => r.left > 0).reduce((t, r) => t + Number(r.d.monthly), 0);
   const cash = finCash();
   const acc = (k, label) => `<button class="acc" data-act="fin-acc" data-v="${k}" aria-expanded="${!!open[k]}"><span>${label}</span><i>${open[k] ? '−' : '+'}</i></button>`;
   return `${head}
@@ -2073,9 +2083,9 @@ function viewFinance() {
       ${!open.margin ? '' : '<button class="btn ghost wide" data-act="fin-costs" style="margin:10px 0 4px">Материали за 1 брой</button>'}
       ${!open.margin ? '' : prodRows ? `<div class="tbl-wrap"><table class="fin-t"><thead><tr><th>Продукт</th><th>След материали</th></tr></thead><tbody>${prodRows}</tbody></table></div>` : '<p class="empty" style="padding:10px 0">Няма взети поръчки за месеца.</p>'}
     </section>
-    <section class="block"><h2>${acc('months', 'По месеци')}</h2>${!open.months ? '' : `<div class="tbl-wrap"><table class="fin-t">
-      <thead><tr><th>Месец</th><th>Приходи</th><th>Разходи</th><th>Печалба</th></tr></thead>
-      <tbody>${months.map(r => { const [yy, mm] = r.key.split('-').map(Number); return `<tr><td>${MONTHS[mm - 1]} ${String(yy).slice(2)}</td><td class="${r.income ? 'v' : 'z'}">${r.income ? e(eur(r.income)) : '·'}</td><td class="${r.spent ? 'v' : 'z'}">${r.spent ? e(eur(r.spent)) : '·'}</td><td class="${r.income || r.spent ? 'v' : 'z'} ${r.profit < 0 ? 'neg' : ''}">${r.income || r.spent ? e(eur(r.profit)) : '·'}</td></tr>`; }).join('')}</tbody>
+    <section class="block"><h2>${acc('months', by === 'q' ? 'По тримесечия' : by === 'y' ? 'По години' : 'По месеци')}</h2>${!open.months ? '' : `<div class="chips fin-by">${byChip('m', 'Месеци')}${byChip('q', 'Тримесечия')}${byChip('y', 'Години')}</div><div class="tbl-wrap fin-by-t"><table class="fin-t">
+      <thead><tr><th>${by === 'q' ? 'Трим.' : by === 'y' ? 'Година' : 'Месец'}</th><th>Приходи</th><th>Разходи</th><th>Печалба</th></tr></thead>
+      <tbody>${months.map(r => { const eur = v => by === 'm' ? money(v) : `${Math.round(v)} €`; return `<tr><td style="white-space:nowrap">${e(r.label)}</td><td class="${r.income ? 'v' : 'z'}">${r.income ? e(eur(r.income)) : '·'}</td><td class="${r.spent ? 'v' : 'z'}">${r.spent ? e(eur(r.spent)) : '·'}</td><td class="${r.income || r.spent ? 'v' : 'z'} ${r.profit < 0 ? 'neg' : ''}">${r.income || r.spent ? e(eur(r.profit)) : '·'}</td></tr>`; }).join('')}</tbody>
     </table></div>`}</section>`;
 }
 function finPopHtml() {
@@ -3024,6 +3034,7 @@ document.addEventListener('click', async ev => {
     case 'stats-acc': UI.statsOpen = { ...(UI.statsOpen || {}), [v]: !(UI.statsOpen || {})[v] }; return render();
     case 'stats-goal': { const n = Math.round(numIn($('#st-goal').value || '0')); if (!(n >= 0)) return toast('Пиши само числа.');
       return act(async () => { await api.upsert('app_settings', { key: 'goal_day', value: String(n) }); UI.statsX = { ...(UI.statsX || { key: UI.statsPeriod, rows: null }), goal: n }; toast('Записано'); }); }
+    case 'fin-by': UI.finBy = v; return render();
     case 'fin-month': { const [yy, mm] = (UI.finMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k <= ym(new Date())) UI.finMonth = k; UI.finCat = null; return render(); }
     case 'stock-sort': UI.stockSort = !UI.stockSort; return render();
     case 'stock-grp': UI.stockGrp = { ...(UI.stockGrp || {}), [v]: !(UI.stockGrp || {})[v] }; return render();
