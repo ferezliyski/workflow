@@ -609,6 +609,7 @@ function realApi() {
     async addStock(rows) { ok(await sb.from('stock_moves').insert(rows)); },
     async removeStockMove(id) { ok(await sb.from('stock_moves').delete().eq('id', id)); },
     async workStats(from, to) { return ok(await sb.rpc('work_stats', { p_from: from, p_to: to })); },
+    async setPassword(user, pass) { return ok(await sb.rpc('admin_set_password', { p_user: user, p_pass: pass })); },
     async statsExtra(from, to) { const [w, st] = await Promise.all([sb.rpc('work_stats', { p_from: from, p_to: to }), sb.from('app_settings').select('*')]); return { rows: ok(w), settings: ok(st) }; },
     async loadLeave() {
       const [allowances, leaves, holidays, settings] = await Promise.all([
@@ -2424,7 +2425,7 @@ function viewProfile() {
       <section class="group"><h2>Екип</h2>${rows}</section>
       <div class="actions" style="margin-top:6px"><button class="btn dark" data-act="tab" data-v="stats" style="flex:1">Статистика</button><button class="btn dark" data-act="tab" data-v="work" style="flex:1">Работа по хора</button></div>
       <div class="actions" style="margin-top:8px"><button class="btn dark" data-act="tab" data-v="finance" style="flex:1">Финанси</button><button class="btn dark" data-act="tab" data-v="leave" style="flex:1">Отпуски</button></div>
-      ${settingsBtn}`;
+      ${settingsBtn}<button class="btn ghost wide" data-act="pw" style="margin-top:6px">Смяна на парола</button>`;
   }
   const uid = admin ? UI.person : me.id;
   const t = tasksOf(uid);
@@ -2772,6 +2773,23 @@ function askBox(html) {
   ov.innerHTML = `<div class="ask-box" role="dialog" aria-modal="true">${html}</div>`;
   document.body.appendChild(ov);
 }
+// the admin gives a team member a new password: pick the person, type it
+function pwBox(uid) {
+  if (!uid) return askBox(`<h2>Смяна на парола</h2>${D.members.slice().sort((a, b) => a.name.localeCompare(b.name)).map(m => `<button class="btn ghost" data-act="pw-who" data-id="${m.user_id}">${e(m.name)}</button>`).join('')}
+    <button class="btn ghost" data-act="ask-x" data-x="1">Затвори</button>`);
+  askBox(`<h2>${e(nameOf(uid))}</h2><label class="lbl" for="pw-val" style="margin:0">Нова парола</label>
+    <input class="field" id="pw-val" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <p class="err" id="pw-err" hidden></p>
+    <button class="btn" data-act="pw-save" data-id="${uid}">Запази</button><button class="btn ghost" data-act="ask-x" data-x="1">Затвори</button>`);
+  const f = document.getElementById('pw-val'); if (f) f.focus();
+}
+async function pwSave(uid) {
+  const f = document.getElementById('pw-val'), er = document.getElementById('pw-err'); if (!f) return;
+  const say = t => { er.textContent = t; er.hidden = false; };
+  if (f.value.length < 6) return say('Поне 6 знака');
+  try { await api.setPassword(uid, f.value); } catch (x) { return say('Не стана. Опитай пак'); }
+  closeAsk(); toast(`Паролата на ${nameOf(uid)} е сменена`);
+}
 // "Още" in the order: the rarely used actions
 function moreBox(id) {
   const o = findOrder(id);
@@ -2863,7 +2881,7 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
-  if (a !== 'ask-x' && a !== 'delete' && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
+  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
   if (a !== 'delete' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del' && a !== 'fin-debt-del') UI.armed = null;
   const undo = !!b.dataset.undo;
   if (undo) { clearTimeout(toastTimer); $('#toast').innerHTML = ''; }
@@ -3048,6 +3066,9 @@ document.addEventListener('click', async ev => {
       f.value = '';
       return act(() => api.insert('order_notes', { order_id: id, body }));
     }
+    case 'pw': return isAdmin() ? pwBox() : null;
+    case 'pw-who': return isAdmin() ? pwBox(id) : null;
+    case 'pw-save': return pwSave(id);
     case 'logout': await api.signOut(); me = null; return render();
     case 'stage': {
       // Stages are a sequence: finishing one also finishes the ones before it,

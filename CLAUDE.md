@@ -146,6 +146,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - Personal tasks: admin sees and assigns everyone's; a member sees only their own and can only tick the admin's tasks.
   - Settings are editable by everyone.
   - Theme switch.
+  - Admin only: "Смяна на парола" (14.12.2026, button under "Настройки"): a small window lists the team, then asks for the new password (at least 6 characters) and saves it through `public.admin_set_password` (checks `private.is_admin()` in the database; the member's other devices are signed out). Nobody can read a password, also not the admin. A member cannot change their own yet.
   - Admin only: statistics (`viewStats`, rebuilt on 7.12.2026 to the owner's order: "всичко да е лесно разбираемо, само основните неща видими и всичко останало с акордеони"). Period chips on one line: Днес (open by default), Вчера, 7 дни, Месец.
     - Four tiles: "Нови поръчки" (came in the period; under it "цел n" = the daily goal × the days of the period, the number turns green when reached), "Оборот" (with "средно"), "Изпратени" (sent in the period by `waybill_at`, whenever the order came: the work done, because the team makes the older orders first) and "Опашка" (orders with us at the end of the period, with ▲/▼ = the change during it; `queueAt`, counted from `D.history`).
     - "Виж това" (red outline, shown only when there is something, whatever the period): "Чакат вземане 4+ дни", "При нас над 3 дни", "Чакат размер", "3 обаждания без отговор". A tap on a row lists the orders, a tap on one opens it.
