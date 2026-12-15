@@ -107,3 +107,13 @@ The owner wants the photo book to show a picture like the other personal product
 - Order 14924 is already here without a picture: please send an `order.updated` for it once `preview` is filled, and for any other photo book ordered before the change.
 - `designer_url` (a link to the print screen of the book) is welcome too, but not needed for this.
 
+## „Украшение за автомобил“: a picture for packing (asked 15.12.2026, owner's wish)
+
+At packing the team cannot tell the car ornaments apart: the order carries only „Предна страна: Модел 5 · Задна страна: Модел 6“ and nobody knows the designs by their numbers. The ones with a personal text are fine, the others are not.
+
+- Please send `items[].preview` for the car ornament: one small https picture that shows **both sides next to each other, front on the left, back on the right**, in the chosen heart colour. The shop's own pictures of the two models are enough; if the configurator can render the customer's text on them, even better.
+- Same rules as for the other products: opens without login, about 600 px on the long side is enough.
+- Nothing changes on the Workflow side: `preview` is stored in `items.thumb` on `order.created` and on every `order.updated`, and shows as the 🖼 button on the card and „🖼 Снимка“ in the order.
+- Open orders that are already here without a picture (14855, 14899, 14915, 14923, 14925 on 15.12.2026): please send an `order.updated` for them once `preview` is filled.
+- The ornament is now a known product here (recognised by its name „Украшение за автомобил“, the `kind` it comes with was not `car`). If it has a fixed `product_id` or `kind`, please write it in `workflow-vrazka.md` so it can be tied to that instead of the name.
+
