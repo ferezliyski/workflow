@@ -89,3 +89,11 @@ At packing the team cannot tell several pictures (or books) apart without seeing
 - Leave `preview` empty or out when there is nothing to show (T-shirts, hoodies). `picture` stays unused.
 - Old orders: sending them again ("Изпрати поръчка отново", as `order.updated`) fills the picture even when work on the order has started or it is already sent; the products themselves are not touched in that case. Please resend the open orders with personal products once the field is there (7038 is one of them).
 
+## „Фотокнига“ (15.12.2026)
+
+Done on the Workflow side the same day.
+
+- `kind` `fotokniga` (or `product_id` 14885) is its own product, „Фотокнига“, not the special book. Stages: „Печат на страници“, „Печат на корици“, „Сглобяване“. No designer stage and no customer approval.
+- The number of pages stands in bold in front of the name („14 страници · Фотокнига“). Under it: „Гръб: 1 см“ (up to 22 pages) or „Гръб: 2 см“, the cover design and the number of photos.
+- Order 14924 had come in as an unknown product (the kind was new). It is repaired: it now shows as „14 страници · Фотокнига“ with the three stages.
+- If the shop later sends `preview` (the rendered front cover) and `designer_url` (the print screen), nothing has to change here: the first shows as the 🖼 picture, the second as a button in the order.
