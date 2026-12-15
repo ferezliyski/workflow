@@ -97,3 +97,13 @@ Done on the Workflow side the same day.
 - The number of pages stands in bold in front of the name („14 страници · Фотокнига“). Under it: „Гръб: 1 см“ (up to 22 pages) or „Гръб: 2 см“, the cover design and the number of photos.
 - Order 14924 had come in as an unknown product (the kind was new). It is repaired: it now shows as „14 страници · Фотокнига“ with the three stages.
 - If the shop later sends `preview` (the rendered front cover) and `designer_url` (the print screen), nothing has to change here: the first shows as the 🖼 picture, the second as a button in the order.
+
+### Asked from the shop (15.12.2026, owner's wish)
+
+The owner wants the photo book to show a picture like the other personal products, so the team can tell the books apart at packing: **the photo used on the front cover**.
+
+- Please send it as `items[].preview` for `kind` `fotokniga`: a small https picture (the rendered front cover the editor already makes for the cart is fine; the customer's cover photo alone is fine too), same rules as for the other products (opens without login, about 600 px is enough).
+- Nothing changes on the Workflow side: `preview` is stored in `items.thumb` on `order.created` and on every `order.updated`, and shows as the 🖼 button on the card and „🖼 Снимка“ in the order.
+- Order 14924 is already here without a picture: please send an `order.updated` for it once `preview` is filled, and for any other photo book ordered before the change.
+- `designer_url` (a link to the print screen of the book) is welcome too, but not needed for this.
+
