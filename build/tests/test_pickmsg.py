@@ -1,4 +1,4 @@
-# "Чака вземане" 4+ days: one tap opens Viber with the reminder and marks the order as written to.
+# "Чака вземане" 4+ days: the Viber icon opens the reminder, the clock marks by hand that the customer was written to.
 import os, urllib.parse
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SHOTS = os.path.join(ROOT, 'build', 'shots') + '/'
@@ -35,17 +35,20 @@ with sync_playwright() as p:
         for n in ('Пета Ден', 'Бокс Нау', 'Писано Вчера', 'Стара Бележка', 'Втори Ден', 'Без Телефон'): print(theme, width, n, '->', [t.replace('\n', ' | ') for t in card(n).locator('.pick').all_inner_texts()])
         page.click('#pcar .chip:has-text("Чака 4+ дни")'); page.wait_for_timeout(250)
         page.evaluate('window.scrollTo(0, 120)'); y = page.evaluate('scrollY')
+        H = lambda n: page.evaluate("n => [...document.querySelectorAll('main .card')].find(c => c.innerText.includes(n)).offsetHeight", n)
+        on = lambda n: card(n).locator('[data-act=pick-done]').get_attribute('aria-pressed')
         for n in ('Пета Ден', 'Бокс Нау'):
-            card(n).locator('[data-act=pick-msg]').dispatch_event('click'); page.wait_for_timeout(300)
-            u = page.evaluate('window.__lastViber'); print('  viber:', urllib.parse.unquote(u).replace('\n', ' / '))
-            print('  now:', card(n).locator('.pick').inner_text().replace('\n', ' | '), '| order opened:', page.locator('.pop-in').count(), '| scroll', y, page.evaluate('scrollY'))
-        page.evaluate('window.scrollTo(0, 0)'); page.screenshot(path=SHOTS + f'pick-list-{width}.png')
-        page.click('#toast [data-undo]'); page.wait_for_timeout(300); print('  after undo:', card('Бокс Нау').locator('.pick').inner_text().replace('\n', ' | '), '| first stays:', card('Пета Ден').locator('.pick').inner_text().replace('\n', ' | '))
+            card(n).locator('.pick').wait_for(); h = H(n); card(n).locator('[data-act=pick-msg]').dispatch_event('click'); page.wait_for_timeout(250)
+            print('  viber:', urllib.parse.unquote(page.evaluate('window.__lastViber')).replace('\n', ' / '), '| marked:', on(n))
+            card(n).locator('[data-act=pick-done]').dispatch_event('click'); page.wait_for_timeout(300)
+            print('  clock:', on(n), card(n).locator('.pick').inner_text().replace('\n', ' | '), '| order opened:', page.locator('.pop-in').count(), '| scroll', y, page.evaluate('scrollY'), '| same height:', h == H(n))
+        card('Бокс Нау').locator('[data-act=pick-done]').dispatch_event('click'); page.wait_for_timeout(300); print('  second tap:', on('Бокс Нау'), '| first stays:', on('Пета Ден'))
+        page.evaluate('window.scrollTo(0, 700)'); page.screenshot(path=SHOTS + f'pick-list-{width}.png')
         card('Пета Ден').locator('.who').click(); page.wait_for_timeout(350); print('  in the order:', page.locator('.pop-in .pick').inner_text().replace('\n', ' | '))
         page.locator('.pop-in .pick').scroll_into_view_if_needed(); page.screenshot(path=SHOTS + f'pick-order-{width}.png')
         page.locator('.pop-in button:has-text("Затвори")').first.click(); page.wait_for_timeout(250)
         page.click('.bar .tab:has-text("Профил")'); page.wait_for_timeout(200); page.click('[data-act=tab][data-v=stats]'); page.wait_for_timeout(400)
         page.click('[data-act=stats-acc][data-v="l:late"]'); page.wait_for_timeout(250)
         print('  stats:', [t.replace('\n', ' | ') for t in page.locator('.look-list > *').all_inner_texts()]); page.screenshot(path=SHOTS + f'pick-stats-{width}.png')
-        page.locator('.look-one [data-act=pick-msg]').nth(1).dispatch_event('click'); page.wait_for_timeout(300); print('  stats after:', page.locator('.look-one').nth(1).inner_text().replace('\n', ' | '))
+        page.locator('.look-one [data-act=pick-done]').nth(1).dispatch_event('click'); page.wait_for_timeout(300); print('  stats after:', page.locator('.look-one').nth(1).inner_text().replace('\n', ' | '))
         print('  overflow:', page.evaluate('document.documentElement.scrollWidth > innerWidth'), 'errors:', errs); b.close()

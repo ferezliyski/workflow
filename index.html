@@ -234,10 +234,15 @@ a{color:var(--ink)}
 .more{appearance:none;display:block;width:100%;min-height:40px;border:0;border-top:1px solid var(--line);background:none;color:var(--soft);font-weight:700;font-size:13px}
 .phone-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-top:12px;font-size:13.5px}
 .viber{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:999px;background:#7360F2;color:#FFFFFF;font-size:12.5px;font-weight:800;text-decoration:none}
-button.viber{appearance:none;border:0;font-family:inherit;min-height:38px;padding:0 14px;white-space:nowrap;cursor:pointer;flex:none}
-.viber.again{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
-.pick{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:13.5px;font-weight:700;color:var(--soft)}
-.pick .ok,.pick-ok{color:#2E9A55;font-weight:800}
+.pick{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px}
+@media (max-width:374px){.prod .pick{min-height:54px}}
+.pick-l{font-weight:700;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+.pick-l small{display:block;font-size:12px}
+.pick-l small{color:#2E9A55;font-weight:800}
+.pick-b{display:flex;gap:8px;flex:none}
+.ico{appearance:none;display:flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:1.5px solid var(--line);border-radius:10px;background:none;color:var(--soft);cursor:pointer}
+.ico.vib{background:#7360F2;border-color:#7360F2;color:#fff}
+.ico.on{background:#2E9A55;border-color:#2E9A55;color:#fff}
 .look-one{display:flex;align-items:center;gap:8px}
 .look-one .prev-row{flex:1;min-width:0}
 .copy{appearance:none;flex:none;min-height:30px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-size:12.5px;font-weight:800}
@@ -550,7 +555,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261216-1815';
+const VERSION = '20261216-1821';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -773,14 +778,18 @@ const ageDays = o => Math.max(0, Math.round((Date.parse(sofiaDay(new Date())) - 
 const ageHtml = o => { if (o.waybill_at) return `<span class="num">${e(day(o.created_at))}</span>`; const n = ageDays(o); return `<span class="num age a${Math.min(n, 3)}">${n || 'Днес'}</span>`; };
 const shipDays = o => { const s = shipOf(o), t = s && s.since ? new Date(s.since) : null; return !t || isNaN(t) ? 0 : Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(t))) / 864e5) + 1; };
 const shipLate = o => { const s = shipOf(o); return !!s && s.state === 'waiting' && shipDays(o) >= SHIP_LATE; };
-// a parcel that waits too long: one tap opens Viber with a ready reminder and marks the order as written to (orders.pick_msg_at).
+// a parcel that waits too long: the Viber icon opens a ready reminder, the clock next to it marks by hand that the customer was written to (orders.pick_msg_at).
 // a message from before the parcel arrived (an older parcel of the same order) does not count
 const pickMsgAt = o => { const s = shipOf(o); return o.pick_msg_at && !(s && s.since && new Date(o.pick_msg_at) < new Date(s.since)) ? o.pick_msg_at : null; };
-const pickTxt = o => { const t = pickMsgAt(o); return t ? `✓ Писано · ${sofiaDay(new Date(t)) === sofiaDay(new Date()) ? 'днес' : day(t)}` : ''; };
+const pickTxt = o => { const t = pickMsgAt(o); return t ? `Писано · ${sofiaDay(new Date(t)) === sofiaDay(new Date()) ? 'днес' : day(t)}` : ''; };
 const pickPlace = o => { const c = String(shipOf(o).carrier || '').toLowerCase(); return c === 'boxnow' ? 'в автомат на BOX NOW' : c === 'speedy' ? 'в офис на Speedy' : 'в офис на Еконт'; };
 const pickMsg = o => `Здравейте, поръчката ви от ${o.brand || 'Meivi'} е на ${shipDays(o)} ден ${pickPlace(o)}, ще успеете ли да си я вземете?\nНомер на пратката: ${shipOf(o).tracking || o.tracking}`;
-const pickBtn = o => `<button class="viber ${pickMsgAt(o) ? 'again' : ''}" data-act="pick-msg" data-id="${o.id}">${pickMsgAt(o) ? 'Пиши пак' : 'Пиши във Viber'}</button>`;
-const pickRow = o => o.waybill_at && shipLate(o) && o.phone ? `<div class="pick"><span class="${pickMsgAt(o) ? 'ok' : ''}">${pickTxt(o) || 'Не е писано'}</span>${pickBtn(o)}</div>` : '';
+const ICO_VIBER = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8c5.6 0 8.6 2.5 8.6 8s-3 8-8.6 8c-.6 0-1.200 0-1.700-.1L7 21.500v-3.600c-2.400-1.200-3.600-3.500-3.600-7.100 0-5.500 3-8 8.600-8z"/><path d="M8.900 7.200c-.9.500-1.200 1.300-.8 2.300.9 2.300 2.500 4 4.800 5 1 .4 1.900.1 2.400-.8.2-.4.100-.8-.2-1l-1.400-1c-.3-.2-.7-.2-1 .1l-.5.5c-1-.5-1.700-1.300-2.200-2.300l.5-.5c.3-.3.300-.6.100-1l-.8-1.200c-.2-.3-.6-.3-.9-.1z" fill="currentColor" stroke="none"/><path d="M12.800 6.900c2 .1 3.200 1.300 3.300 3.300"/></svg>';
+const ICO_CLOCK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.700"/><path d="M12 7.300V12l3.200 2"/></svg>';
+const pickOn = o => o.waybill_at && shipLate(o) && !!o.phone;
+const pickBtns = o => `<span class="pick-b"><button class="ico vib" data-act="pick-msg" data-id="${o.id}" aria-label="Пиши във Viber">${ICO_VIBER}</button><button class="ico ${pickMsgAt(o) ? 'on' : ''}" data-act="pick-done" data-id="${o.id}" aria-pressed="${!!pickMsgAt(o)}" aria-label="Писано">${ICO_CLOCK}</button></span>`;
+// the left text with the two buttons on its right; "Писано · <date>" stands under the text, so the row keeps its height
+const pickRow = (o, left) => `<div class="pick"><span class="pick-l">${left}${pickTxt(o) ? `<small>${pickTxt(o)}</small>` : ''}</span>${pickBtns(o)}</div>`;
 const shipCls = o => { const st = shipOf(o).state; return st === 'delivered' ? 'paid' : shipLate(o) || ['failed', 'returning', 'returned', 'problem'].includes(st) ? 'urgent' : ''; };
 const shipTxt = o => { const s = shipOf(o); return (s.label || s.state) + (s.state === 'waiting' && shipDays(o) > 0 ? ' · ден ' + shipDays(o) : ''); };
 // small pictures from the shop that tell the products apart (items.thumb: the customer's first photo, a book's front cover).
@@ -914,7 +923,7 @@ function cardHtml(o) {
     return `<div class="prod"><p class="prod-name"><span>${itemLabelHtml(it)}</span>${dots(it, !done && !unconfirmed(o) && st.code === 'ready' && !allReady)}</p>${flagHtml(it)}${noteRest(it) ? `<p class="small muted">${e(noteRest(it))}</p>` : ''}${retRow}${action}</div>`;
   }).join('');
   let orderRow = '';
-  if (done) orderRow = `<p class="ready">✓ Завършена${o.tracking ? ' · ' + e(o.tracking) : ''}</p>${pickRow(o)}`;
+  if (done) { const t = `✓ Завършена${o.tracking ? ' · ' + e(o.tracking) : ''}`; orderRow = pickOn(o) ? pickRow(o, t) : `<p class="ready">${t}</p>`; }
   else if (unconfirmed(o)) orderRow = nowRow('Потвърждение по телефона', 'wait', 'confirm', o.id, 'Звънях');
   else if (allReady && !o.packed_at) orderRow = nowRow('Опаковане', 'work', 'pack', o.id, 'Напред');
   else if (allReady) orderRow = nowRow('Изпращане', 'work', 'send-open', o.id, 'Изпрати') +
@@ -1061,7 +1070,7 @@ function bodyHtml(o) {
     <label class="lbl" for="trk-${o.id}">Номер на товарителница</label>
     <input class="field" id="trk-${o.id}" data-field="tracking" data-id="${o.id}" value="${e(o.tracking)}" inputmode="text" autocomplete="off">
     ${shipOf(o) ? `<p class="ship-now"><span class="badge ${shipCls(o)}">📦 ${e(shipTxt(o))}</span>${safeUrl(o.shipment.url) ? `<a class="copy lnk" href="${e(o.shipment.url)}" target="_blank" rel="noopener">Проследи</a>` : ''}
-      ${[o.shipment.text, o.shipment.place].filter(Boolean).length ? `<br><span class="small muted">${e([o.shipment.text, o.shipment.place].filter(Boolean).join(' · '))}</span>` : ''}</p>${pickRow(o)}` : ''}
+      ${[o.shipment.text, o.shipment.place].filter(Boolean).length ? `<br><span class="small muted">${e([o.shipment.text, o.shipment.place].filter(Boolean).join(' · '))}</span>` : ''}</p>${pickOn(o) ? pickRow(o, '') : ''}` : ''}
     ${o.waybill_at
       ? `<p class="sent">✓ Завършена · ${e(nameOf(o.waybill_by) || '')} · ${e(day(o.waybill_at))} <button class="link" data-act="unsend" data-id="${o.id}">Върни</button></p>`
       : `<div class="actions send"><button class="btn" data-act="send" data-id="${o.id}">Изпрати</button><button class="btn ghost" data-act="send" data-v="quiet" data-id="${o.id}">Изпрати без съобщение</button></div>
@@ -1895,7 +1904,7 @@ function viewStats() {
   // "Виж това": only what needs a look now, whatever the chosen period; a tap lists the orders, a tap on one opens it
   const who = o => `<b>${e(o.customer || 'Без име')}</b> · ${e(itemsOf(o).map(it => (it.qty > 1 ? it.qty + '× ' : '') + it.name).join(', '))}`;
   const look = [
-    ['late', `Чакат вземане ${SHIP_LATE}+ дни`, D.orders.filter(o => o.waybill_at && shipLate(o)), o => `${who(o)} · ден ${shipDays(o)}${pickMsgAt(o) ? ` · <span class="pick-ok">${pickTxt(o)}</span>` : ''}`, o => o.phone ? pickBtn(o) : ''],
+    ['late', `Чакат вземане ${SHIP_LATE}+ дни`, D.orders.filter(o => o.waybill_at && shipLate(o)), o => `${who(o)} · ден ${shipDays(o)}`, o => pickOn(o) ? pickBtns(o) : ''],
     ['old', 'При нас над 3 дни', activeOrders().filter(o => ageDays(o) > 3).sort((a, b) => ageDays(b) - ageDays(a)), o => `${who(o)} · ${ageDays(o)} дни`],
     ['size', 'Чакат размер', activeOrders().filter(waitsSize), who],
     ['calls', `${CALL_MAX} обаждания без отговор`, activeOrders().filter(o => held(o) && o.call_tries >= CALL_MAX), who]
@@ -3170,17 +3179,12 @@ document.addEventListener('click', async ev => {
       return act(() => api.update('orders', id, patch));
     }
     case 'pick-msg': {
-      const o = findOrder(id); if (!o) return;
-      if (undo) return act(() => api.update('orders', id, { pick_msg_at: UI.pickPrev && UI.pickPrev.id === id ? UI.pickPrev.at : null }));
-      if (!o.phone || !shipOf(o)) return;
-      // Viber straight from the tap (phones block it if it waits), the mark is saved at the same time
+      const o = findOrder(id); if (!o || !o.phone || !shipOf(o)) return;
       const msg = pickMsg(o);
       if (!isPhone) copyText(msg);
-      openExternal(`viber://chat?number=${encodeURIComponent(intlPhone(o.phone))}&draft=${encodeURIComponent(msg)}`);
-      UI.pickPrev = { id, at: o.pick_msg_at || null };
-      toast('Отбелязано: писано', 'pick-msg', id);
-      return act(() => api.update('orders', id, { pick_msg_at: new Date().toISOString() }));
+      return openExternal(`viber://chat?number=${encodeURIComponent(intlPhone(o.phone))}&draft=${encodeURIComponent(msg)}`);
     }
+    case 'pick-done': { const o = findOrder(id); if (!o) return; return act(() => api.update('orders', id, { pick_msg_at: pickMsgAt(o) ? null : new Date().toISOString() })); }
     case 'unsend': return act(() => api.update('orders', id, { waybill_at: null, waybill_by: null }));
     case 'waybill': {
       const o = findOrder(id), p = stamp(o.waybill_at);

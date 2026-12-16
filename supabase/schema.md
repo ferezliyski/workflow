@@ -133,4 +133,4 @@ Nothing in the finance sums comes from `orders`; they are shown there only for c
 
 ## Reminder for a waiting parcel
 
-`orders.pick_msg_at` (timestamptz, 16.12.2026): when somebody last tapped "Пиши във Viber" for a parcel that waits at the courier's office. Counts only when later than `shipment.since`.
+`orders.pick_msg_at` (timestamptz, 16.12.2026): when somebody marked (the clock button) that the customer was written to about a parcel that waits at the courier's office. Counts only when later than `shipment.since`.
