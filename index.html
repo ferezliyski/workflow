@@ -608,7 +608,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261216-2037';
+const VERSION = '20261216-2041';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -2869,7 +2869,7 @@ function renderForm() {
     <label class="lbl" for="f-address">Адрес за доставка</label><textarea class="field" id="f-address" rows="2" autocomplete="off">${e(F.address)}</textarea>
     ${oneBrand ? '' : `<span class="lbl">Марка</span>${pick('f-brand', 'brand', F.brand)}`}
     <span class="lbl">Канал</span>${pick('f-channel', 'channel', F.channel)}
-    ${accKind(F.brand, F.channel) ? `<span class="lbl">${e(F.channel)} акаунт</span>${pick('f-account', accKind(F.brand, F.channel), F.account)}` : ''}
+    ${accKind(F.brand, F.channel) ? `<span class="lbl">${e(F.channel)} акаунт</span>${pick('f-account', accKind(F.brand, F.channel), F.account)}` : F.channel === 'Друго' ? `<label class="lbl" for="f-from">Откъде</label><input class="field" id="f-from" value="${e(F.account)}" autocomplete="off">` : ''}
     <span class="lbl">Продукти</span>
     ${F.items.map((it, i) => `<div class="draft"><span>${itemLabelHtml(it)}${parsePrice(it.price) != null ? ' · ' + e(money(parsePrice(it.price) * it.qty)) : ''}<br><span class="small muted">${e(draftStages(it).map(s => s.name).join(' → ') || 'без етапи')}</span></span><button class="link" data-act="f-rm" data-v="${i}">Махни</button></div>`).join('')}
     ${editorHtml()}
@@ -2913,7 +2913,7 @@ async function saveOrder() {
   try {
     const newId = await api.createOrder({
       customer: F.customer.trim(), phone: F.phone.trim(), recipient: F.recipient.trim(), address: F.address.trim(), price: '', brand: F.brand, channel: F.channel,
-      account: accKind(F.brand, F.channel) ? F.account : '',
+      account: accKind(F.brand, F.channel) || F.channel === 'Друго' ? F.account.trim() : '',
       note: F.note.trim(), urgent: F.urgent, due: F.due, needs_confirm: !F.swap && !!F.confirm,
       items: F.items.map(it => ({
         product_type_id: it.typeId === 'custom' ? '' : it.typeId, name: it.name.trim(),
@@ -3643,7 +3643,7 @@ document.addEventListener('input', ev => {
     if (k) { UI.task.draft[k] = t.value; return; }
   }
   if (!F) return;
-  const map = { 'f-customer': 'customer', 'f-phone': 'phone', 'f-recipient': 'recipient', 'f-address': 'address', 'f-price': 'price', 'f-note': 'note', 'f-due': 'due' };
+  const map = { 'f-customer': 'customer', 'f-phone': 'phone', 'f-recipient': 'recipient', 'f-from': 'account', 'f-address': 'address', 'f-price': 'price', 'f-note': 'note', 'f-due': 'due' };
   if (map[t.id]) F[map[t.id]] = t.value;
   if (t.id === 'f-phone') { const h = $('#f-phone-hint'); if (h) h.innerHTML = phoneHint(t.value); }
   else if (t.id === 'f-name') F.edit.name = t.value;
