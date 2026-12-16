@@ -14,6 +14,11 @@ async () => { const A = window.__mockApi, db = window.__db, now = new Date().toI
   await mk('Взета 1', 60, true, 'delivered'); await mk('Взета 2', 70, true, 'delivered');
   await mk('Връща се', 80, true, 'returning'); await mk('Върната', 90, true, 'returned');
   await mk('Стара', 15, false, null, { created_at: new Date(Date.now() - 5 * 864e5).toISOString() }); await mk('Залежала', 25, true, 'waiting', { created_at: new Date(Date.now() - 9 * 864e5).toISOString(), waybill_at: new Date(Date.now() - 8 * 864e5).toISOString(), shipment: { state: 'waiting', label: 'Чака вземане', since: new Date(Date.now() - 6 * 864e5).toISOString() } });
+  // clothes and gifts: a mixed order with prices, gifts with one hand-typed total, a mixed one with one total (cannot be split)
+  const gift = (name, price, qty) => ({ product_type_id: null, name, is_tshirt: false, size: '', color: '', qty, price, design: '', custom_design: false, note: '', stages: [{ key: 'design', name: 'Дизайн', kind: 'work' }] });
+  const y = new Date(Date.now() - 864e5).toISOString();
+  for (const [c, price, items] of [['Смесена', null, [tee(20), gift('Мини албум', '16', 2)]], ['Обща цена', 45, [gift('3D картина', '', 1)]], ['Детска', 15, [gift('Детска тениска 5-6', '', 1)]], ['Смесена обща', 80, [tee(''), gift('Цифри', '', 1)]]]) {
+    const id = await A.createOrder({ customer: c, phone: '', recipient: '', address: '', price: price == null ? '' : String(price), brand: 'Meivi', channel: 'Viber', account: '', note: '', urgent: false, due: '', needs_confirm: false, items }); Object.assign(db.orders.find(o => o.id === id), { created_at: y }, price == null ? {} : { price }); }
   await mk('Без данни', 100, true, null); await mk('Отказана', 500, false, null, { cancelled_at: now }); }
 """
 with sync_playwright() as p:
@@ -29,11 +34,13 @@ with sync_playwright() as p:
         page.click('.bar .tab:has-text("Профил")'); page.wait_for_timeout(200); page.click('[data-act=tab][data-v=stats]'); page.wait_for_timeout(300)
         print(theme, width, 'periods:', page.locator('.st-per .chip').all_inner_texts(), '| pressed:', page.locator('.st-per .chip[aria-pressed=true]').inner_text())
         print('  tiles:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()])
+        kinds = lambda: [x.replace('\n', ' | ') for x in page.locator('.kinds .st-row').all_inner_texts()]
+        print('  kinds today:', kinds())
         print('  look:', [t.replace('\n', ' | ') for t in page.locator('.look-row').all_inner_texts()], '| accordions:', page.locator('.block.st .acc').all_inner_texts())
         page.screenshot(path=SHOTS + f'stats-{width}.png')
         tap = lambda v: (page.evaluate(f"document.querySelector('[data-act=stats-acc][data-v=\"{v}\"]').click()"), page.wait_for_timeout(250))
         tap('l:old'); print('  old orders:', [t.replace('\n', ' ') for t in page.locator('.look-list .prev-row').all_inner_texts()], '| page y:', page.evaluate('window.scrollY'))
-        tap('where'); print('  where:', [t.replace('\n', ' | ') for t in page.locator('.block.st:not(.look) .st-row').all_inner_texts()])
+        tap('where'); print('  where:', [t.replace('\n', ' | ') for t in page.locator('.block.st:not(.look):not(.kinds) .st-row').all_inner_texts()])
         tap('work'); page.wait_for_timeout(300); print('  work:', [t.replace('\n', ' | ') for t in page.locator('.block.st:has([data-v=work]) .st-row').all_inner_texts()])
         tap('cmp'); print('  week:', [t.replace('\n', ' ').replace('\t', ' | ') for t in page.locator('table.cmp tbody tr').all_inner_texts()])
         page.screenshot(path=SHOTS + f'stats-open-{width}.png', full_page=True)
@@ -41,7 +48,7 @@ with sync_playwright() as p:
         tap('goal'); page.fill('#st-goal', '5'); page.click('[data-act=stats-goal]'); page.wait_for_timeout(400)
         print('  goal 5:', page.locator('.tile').first.inner_text().replace('\n', ' | '), '| hit:', page.locator('.tile.hit').count(), '| saved:', page.evaluate("window.__db.app_settings.find(r => r.key === 'goal_day').value"))
         page.click('.st-per .chip:has-text("7 дни")'); page.wait_for_timeout(400); print('  7 days:', page.locator('.tile').first.inner_text().replace('\n', ' | '), '| hit:', page.locator('.tile.hit').count())
-        page.click('.st-per .chip:has-text("Вчера")'); page.wait_for_timeout(400); print('  yesterday:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()])
+        page.click('.st-per .chip:has-text("Вчера")'); page.wait_for_timeout(400); print('  kinds yesterday:', kinds()); page.screenshot(path=SHOTS + f'stats-kinds-{width}.png'); print('  yesterday:', [t.replace('\n', ' | ') for t in page.locator('.tile').all_inner_texts()])
         # a sent order is opened from the list: the order window comes up over the statistics
         page.click('.st-per .chip:has-text("Днес")'); page.wait_for_timeout(300); page.locator('.look-list .prev-row').first.click(); page.wait_for_timeout(400)
         print('  opened:', page.locator('#pop .who').first.inner_text().replace('\n', ' '))

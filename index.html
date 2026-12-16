@@ -608,7 +608,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261216-2018';
+const VERSION = '20261216-2032';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -2083,20 +2083,15 @@ function groupBy(list, keyFn) {
   list.forEach(o => { const k = keyFn(o); if (!k) return; const g = m.get(k) || { k, n: 0, sum: 0 }; g.n++; g.sum += Number(o.price) || 0; m.set(k, g); });
   return [...m.values()].map(g => Object.assign(g, { v: g.n })).sort((a, b) => b.n - a.n || b.sum - a.sum);
 }
-function storeRows(list) {
-  const m = new Map();
-  const add = (k, sum) => { if (!k) return; const g = m.get(k) || { k, n: 0, sum: 0 }; g.n++; g.sum += Number(sum) || 0; m.set(k, g); };
-  list.forEach(h => {
-    if (h.brand !== 'Meivi') return add(h.brand, h.price);
-    const its = h.items || [], tees = its.filter(i => i.is_tshirt), gifts = its.filter(i => !i.is_tshirt);
-    const sum = l => l.reduce((a, i) => a + (lineSum(i) || 0), 0);
-    if (tees.length && gifts.length) {
-      if (!its.some(i => i.price != null)) return add('Meivi смесени', h.price);
-      add('Meivi тениски', sum(tees)); return add('Meivi подаръци', sum(gifts));
-    }
-    add(tees.length ? 'Meivi тениски' : gifts.length ? 'Meivi подаръци' : 'Meivi', h.price);
-  });
-  return [...m.values()].map(g => Object.assign(g, { v: g.n })).sort((a, b) => b.n - a.n || b.sum - a.sum);
+// turnover split into clothes and gifts (pieces and sum), by the price of each product; an order with one hand-typed total goes whole to its kind.
+// rest = what cannot be split (a mixed order with one total), so the rows always add up to the turnover
+const isClothes = it => it.is_tshirt || /тениск|худи/i.test(it.name || '');
+function splitKinds(list) {
+  const R = { tee: { n: 0, sum: 0 }, gift: { n: 0, sum: 0 }, rest: { n: 0, sum: 0 } };
+  list.forEach(h => { const its = h.items || [], kinds = new Set(its.map(i => isClothes(i) ? 'tee' : 'gift')); let left = Number(h.price) || 0;
+    its.forEach(i => { const g = R[isClothes(i) ? 'tee' : 'gift'], v = lineSum(i) || 0; g.n += i.qty || 1; g.sum += v; left -= v; });
+    if (Math.abs(left) >= 0.01) { const g = R[kinds.size === 1 ? [...kinds][0] : 'rest']; g.sum += left; if (g === R.rest) g.n++; } });
+  return R;
 }
 // where an order stands for the statistics, by what the courier says (orders.shipment) and not only by our "Изпрати":
 // wait = not handed to the courier yet · road = sent, not taken yet · taken · back = coming back or returned · unknown = sent, no data from the courier
@@ -2178,6 +2173,7 @@ function viewStats() {
       rows.push({ k: `${MONTHS[a.getMonth()]} ${String(a.getFullYear()).slice(2)}`, n: ms.length, sum: sumOf(ms) }); }
     return `<div class="tbl-wrap"><table><thead><tr><th>Месец</th><th>Поръчки</th><th>Оборот</th></tr></thead><tbody>${rows.map(r => `<tr><td>${e(r.k)}</td><td class="${r.n ? 'v' : 'z'}">${r.n || '·'}</td><td class="${r.sum ? 'v' : 'z'}">${r.sum ? e(money(r.sum)) : '·'}</td></tr>`).join('')}</tbody></table></div>`; };
   const goalHtml = () => `<div class="inline goal-in"><input class="field" id="st-goal" inputmode="numeric" value="${X.goal || ''}" autocomplete="off" aria-label="Цел на ден"><button class="copy" data-act="stats-goal">Запази</button></div>`;
+  const K = splitKinds(list), total = sumOf(list), kindRow = (label, g) => row('', `${label}${total > 0 ? ' · ' + Math.round(g.sum / total * 100) + '%' : ''}`, `${g.n} бр.`, eur(g.sum));
   const arrow = qDiff > 0 ? `<i class="q-up">▲ ${qDiff}</i>` : qDiff < 0 ? `<i class="q-down">▼ ${-qDiff}</i>` : 'без промяна';
   return `<button class="link back" data-act="tab" data-v="profile">← Профил</button>
     <div class="top"><h1>Статистика</h1></div>
@@ -2188,6 +2184,7 @@ function viewStats() {
       ${tile('Изпратени', String(sentNow.length), e(eur(sumOf(sentNow))))}
       ${tile('Опашка', String(qNow), arrow)}
     </div>
+    <section class="block st kinds">${kindRow('Дрехи', K.tee)}${kindRow('Подаръци', K.gift)}${Math.abs(K.rest.sum) >= 0.01 ? row('', 'Смесени, без отделни цени', K.rest.n, eur(K.rest.sum)) : ''}</section>
     ${lookHtml}
     ${acc('where', `Новите поръчки (${list.length})`, whereHtml)}
     ${acc('work', 'Свършена работа', workHtml)}
