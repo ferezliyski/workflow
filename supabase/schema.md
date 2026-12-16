@@ -142,3 +142,8 @@ Nothing in the finance sums comes from `orders`; they are shown there only for c
 ## Cancelling in the shop (16.12.2026)
 
 Edge Function `meivi-cancel` (`verify_jwt` off, the order is read and marked with the caller's own login): signs `order.cancel` with `MEIVI_SECRET` and posts it to the shop; on `cancelled` sets `orders.cancelled_at`. It deletes nothing. An order with `cancelled_at` no longer takes `order.tracking` / `order.shipment` from the shop, and `econt_refresh` asks Econt about its hand-typed waybill. `order.updated` (the shop put it back to work) clears `cancelled_at`.
+
+## Editing the stages of a product in an order (16.12.2026)
+
+- `public.edit_stages(p_item uuid, p_keys text[])` (runs with the caller's rights): removes unfinished stages not in the list, adds the missing ones, keeps finished ones first, the rest by `stage_defs.sort`.
+- `stage_changes`: log, one row per added or removed stage (`at, by, order_id, item_id, product_type_id, product, custom_design, stage_key, action`). Members add and read; nobody edits or deletes. `meivi_event` keeps the products of an order that has rows here. For the analysis: `select product, custom_design, stage_key, action, count(*) from stage_changes group by 1,2,3,4 order by 5 desc`.

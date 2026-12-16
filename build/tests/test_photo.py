@@ -63,7 +63,7 @@ with sync_playwright() as p:
 
     # 3. the last stage is finished -> it goes to the photo shoot by itself and leaves the main list
     open_('В Производство')
-    page.locator('.pop-in [data-act=stage]', has_text='Щамповане').click(); page.wait_for_timeout(500)
+    page.locator('.pop-in [data-act=stage][aria-label="Щамповане"]').click(); page.wait_for_timeout(500)
     print('3 last stage done:', state('В Производство'), '| notice:', page.locator('#notice h2').inner_text() if page.locator('#notice').count() else None)
     page.click('[data-act=notice-ok]'); page.wait_for_timeout(200)
     print('  in the order:', page.locator('.pop-in .step.photo').all_inner_texts(), '| bottom:', acts())

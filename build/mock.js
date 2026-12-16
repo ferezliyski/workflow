@@ -78,6 +78,13 @@
     async upsert(t, row) { const key = t === 'leave_allowances' ? r => r.user_id === row.user_id && r.year === row.year : t === 'holidays' ? r => r.day === row.day : t === 'finance_costs' ? r => r.product_type_id === row.product_type_id : r => r.key === row.key; const i = db[t].findIndex(key); if (i >= 0) db[t][i] = { ...db[t][i], ...row }; else db[t].push({ ...row }); },
     async removeBy(t, col, val) { db[t] = db[t].filter(r => r[col] !== val); },
     async loadAll() { calls.loadAll++; return sent(JSON.parse(JSON.stringify(db.orders.map(full)))); },
+    async editStages(i, keys) { const it = db.items.find(x => x.id === i), log = db.stage_changes = db.stage_changes || [];
+      db.item_stages.filter(s => s.item_id === i && !s.done_at && !keys.includes(s.stage_key)).forEach(s => log.push({ item_id: i, stage_key: s.stage_key, action: 'remove' }));
+      db.item_stages = db.item_stages.filter(s => s.item_id !== i || s.done_at || keys.includes(s.stage_key));
+      sd.filter(d => keys.includes(d.key) && !db.item_stages.some(s => s.item_id === i && s.stage_key === d.key)).forEach(d => { db.item_stages.push({ id: id(), item_id: i, stage_key: d.key, name: d.name, kind: d.kind, sort: 1000 + d.sort, done_at: null, done_by: null }); log.push({ item_id: i, stage_key: d.key, action: 'add' }); });
+      const so = k => (sd.find(d => d.key === k) || {}).sort || 0;
+      db.item_stages.filter(s => s.item_id === i).sort((a, b) => !a.done_at - !b.done_at || (a.done_at ? a.sort - b.sort : so(a.stage_key) - so(b.stage_key))).forEach((s, n) => { s.sort = n; });
+      touch(it.order_id, window.__silent); },
     async saveItem(p) {
       let iid = p.id;
       if (!iid) { iid = id(); db.items.push({ id: iid, order_id: p.order_id, product_type_id: p.product_type_id || null, name: p.name, is_tshirt: p.is_tshirt, size: p.size, color: p.color, qty: p.qty, custom_design: p.custom_design, note: p.note, price: num0(p.price), design: p.design || '', photo_at: null, sort: db.items.filter(i => i.order_id === p.order_id).length }); }
