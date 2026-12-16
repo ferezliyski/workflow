@@ -48,6 +48,7 @@
     async loadOrders(ids) { calls.loadOrders++; return sent(JSON.parse(JSON.stringify(db.orders.filter(o => ids.includes(o.id)).map(full)))); },
     async loadConfig() { calls.loadConfig++; return sent(JSON.parse(JSON.stringify({ members: db.members, options: db.options, stageDefs: sd, types: db.product_types, typeStages: ts }))); },
     async statsExtra(from, to) { return { rows: await this.workStats(from, to), settings: db.app_settings.map(r => ({ ...r })) }; },
+    async shopCancel(i, reason) { (window.__cancels = window.__cancels || []).push(reason); await new Promise(r => setTimeout(r, 200)); const r = window.__cancelResult || 'cancelled'; if (r === 'cancelled') { const o = db.orders.find(x => x.id === i); o.cancelled_at = now(); touch(i, window.__silent); } return r; },
     async setPassword(user, pass) { window.__pw = { user, len: pass.length }; },
     async workStats(from, to) {
       if (!db.members.find(x => x.user_id === user.id).is_admin) throw new Error('not allowed');

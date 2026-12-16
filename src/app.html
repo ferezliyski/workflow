@@ -204,6 +204,7 @@ table.stock-in .field{min-height:40px;padding:0 4px;text-align:center}
 .chg-more{display:flex;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .chg-more .btn{flex:1 1 auto;padding:0 8px;font-size:13.5px}
 .chg .actions .btn{flex:1}
+.chg-shop{color:var(--accent)}
 .chg-sum{display:flex;justify-content:space-between;gap:10px;margin:0;font-size:15px}
 .chg-sum:empty{display:none}
 .chg-sum s{color:var(--soft);font-weight:600}
@@ -651,6 +652,7 @@ function realApi() {
     async addStock(rows) { ok(await sb.from('stock_moves').insert(rows)); },
     async removeStockMove(id) { ok(await sb.from('stock_moves').delete().eq('id', id)); },
     async workStats(from, to) { return ok(await sb.rpc('work_stats', { p_from: from, p_to: to })); },
+    async shopCancel(id, reason) { const { data, error } = await sb.functions.invoke('meivi-cancel', { body: { id, reason } }); return error ? 'failed' : (data && data.result) || 'failed'; },
     async setPassword(user, pass) { return ok(await sb.rpc('admin_set_password', { p_user: user, p_pass: pass })); },
     async statsExtra(from, to) { const [w, st] = await Promise.all([sb.rpc('work_stats', { p_from: from, p_to: to }), sb.from('app_settings').select('*')]); return { rows: ok(w), settings: ok(st) }; },
     async loadLeave() {
@@ -1025,6 +1027,19 @@ const chgPhys = (a, b) => ['typeId', 'size', 'color', 'design', 'custom'].some(k
 // made already, but for the old choice: it has to be made again (a print without the t-shirt still fits another size)
 const chgRedo = d => { if (!d.o) return false; const done = d.o.stages.filter(x => x.done); return done.length > 0 && chgPhys(d.o, d) && (done.some(x => x.key === 'press') || d.o.design !== d.design || d.o.custom !== d.custom || d.o.stages.every(x => x.done)); };
 const chgSum = l => l.filter(d => !d.removed).reduce((x, d) => x + (parsePrice(d.price) || 0) * d.qty, 0);
+// an order of the shop that can still be cancelled there from here
+const inShop = o => !!o.shop_order_id && o.brand === 'Meivi' && !o.cancelled_at && !o.waybill_at;
+const cancelFail = (r, t) => showNotice('⚠', 'Не е отказана в сайта', (r === 'completed' ? 'В сайта вече е приключена.' : 'Сайтът не отговори. Опитай пак.') + (t ? ' ' + t : ''));
+async function offInShop(id) {   // only cancels in the shop; deletes nothing, here or there
+  const o = findOrder(id); if (!o || UI.cancelling) return;
+  UI.cancelling = true; moreBox(id);
+  let r = 'failed'; try { r = await api.shopCancel(id, 'declined'); } catch (x) {}
+  UI.cancelling = false; UI.armed = null; closeAsk();
+  if (r !== 'cancelled') return cancelFail(r);
+  const left = [o.paid ? 'Платена е с карта: върни парите от сайта.' : '', o.tracking ? `Има товарителница ${o.tracking}: анулирай я.` : ''].filter(Boolean);
+  if (left.length) showNotice('⚠', 'Отказана в сайта', left.join(' ')); else toast('Отказана в сайта');
+  await refresh(true);
+}
 function openChg(id) {
   const o = findOrder(id); if (!o) return;
   UI.chg = { orderId: id, view: '', at: 0, items: itemsOf(o).map(it => { const d = chgDraft(it); d.o = { ...d }; return d; }), address: o.address || '', phone: o.phone || '', log: [], f: [], err: '', sum0: Math.round(itemsOf(o).reduce((x, it) => x + (lineSum(it) || 0), 0) * 100) / 100 };
@@ -1062,13 +1077,14 @@ function chgRender() {
         ${chgRedo(x) ? '<p class="warn">Вече е направен: ще се прави наново</p>' : ''}</div>`; }).join('')}
       <div class="chg-more"><button class="btn ghost" data-act="chg-view" data-v="add">+ Продукт</button><button class="btn ghost ${C.address !== (o.address || '') ? 'dif' : ''}" data-act="chg-view" data-v="address">Адрес</button><button class="btn ghost ${C.phone !== (o.phone || '') ? 'dif' : ''}" data-act="chg-view" data-v="phone">Телефон</button></div></div>
       <p class="chg-sum" id="chg-sum">${chgSumHtml()}</p>${C.err ? `<p class="err" role="alert" style="margin:0">${e(C.err)}</p>` : ''}
-      <div class="actions" style="margin:0"><button class="btn" data-act="chg-save" ${C.busy ? 'disabled' : ''}>Запази</button><button class="btn ghost" data-act="chg-x">Откажи</button></div>`;
+      <div class="actions" style="margin:0"><button class="btn" data-act="chg-save" ${C.busy ? 'disabled' : ''}>Запази</button><button class="btn ghost" data-act="chg-x">Затвори</button></div>
+      ${inShop(o) && !o.paid ? `<button class="btn ghost chg-shop" data-act="chg-save-shop" ${C.busy ? 'disabled' : ''}>${C.arm ? 'Натисни пак, за да откажеш' : 'Запази и откажи в сайта'}</button>` : ''}`;
   }
   askBox(h);
   const ov = $('#ask'); ov.dataset.act = 'chg-none'; ov.classList.add('chg'); if (['design', 'note', 'address', 'phone'].includes(C.view)) ov.classList.add('top');
   const sc = $('#ask .chg-scroll'); if (sc && !C.view) sc.scrollTop = y;
 }
-async function saveChg() {
+async function saveChg(shop) {
   const C = UI.chg, o = findOrder(C.orderId); if (!o || C.busy) return;
   const bad = t => { C.err = t; C.busy = false; chgRender(); };
   const left = C.items.filter(d => !d.removed);
@@ -1096,7 +1112,11 @@ async function saveChg() {
     if (ad !== (o.address || '').trim()) { patch.address = ad; log.push(`Адрес: ${o.address || '—'} → ${ad || '—'}`); f.push('address'); }
     if (ph !== (o.phone || '').trim()) { patch.phone = ph; log.push(`Телефон: ${o.phone || '—'} → ${ph || '—'}`); f.push('phone'); }
     if (log.length) await api.update('orders', o.id, { ...patch, ...chgPatch(o, log, f), ...(C.sum0 != null && o.shop_order_id && o.shop_sum == null && f.includes('items') ? { shop_sum: C.sum0 } : {}), ...(C.work && o.packed_at ? { packed_at: null, packed_by: null } : {}) });
-    UI.chg = null; closeAsk(); if (log.length) toast(C.work && o.packed_at ? 'Променена · опаковай я пак' : 'Промяната е запазена');
+    let r = ''; if (shop) { try { r = await api.shopCancel(o.id, 'changed'); } catch (x) { r = 'failed'; } }
+    UI.chg = null; closeAsk();
+    if (shop && r !== 'cancelled') cancelFail(r, log.length ? 'Промяната тук е запазена.' : '');
+    else if (shop) toast(log.length ? 'Запазена и отказана в сайта' : 'Отказана в сайта');
+    else if (log.length) toast(C.work && o.packed_at ? 'Променена · опаковай я пак' : 'Промяната е запазена');
     await refresh(true);
   } catch (x) { bad('Не успях да запазя. Провери интернета и опитай пак.'); }
 }
@@ -2966,6 +2986,7 @@ function moreBox(id) {
     <button class="btn ghost" data-act="urgent" data-id="${o.id}">${o.urgent ? 'Махни „спешна“' : 'Отбележи като спешна'}</button>
     ${o.waybill_at ? `<button class="btn ghost" data-act="swap" data-id="${o.id}">🔁 Замяна</button>` : ''}
     <button class="btn danger" data-act="delete" data-id="${o.id}">${UI.armed === o.id ? 'Натисни пак, за да изтриеш' : 'Изтрий поръчката'}</button>
+    ${inShop(o) ? `<button class="btn danger" data-act="off-shop" data-id="${o.id}" ${UI.cancelling ? 'disabled' : ''}>${UI.cancelling ? 'Отказвам в сайта…' : UI.armed === 'shop:' + o.id ? 'Натисни пак, за да откажеш' : 'Откажи в сайта'}</button>` : ''}
     ${isAdmin() && safeUrl(o.shop_url) ? `<a class="btn ghost lnk-btn" href="${e(o.shop_url)}" target="_blank" rel="noopener">Отвори в сайта</a>` : ''}
     <button class="btn dark" data-act="ask-x" data-x="1">Затвори</button>`);
 }
@@ -3049,8 +3070,9 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
-  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && !a.startsWith('chg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
-  if (a !== 'delete' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del' && a !== 'fin-debt-del') UI.armed = null;
+  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && a !== 'off-shop' && !a.startsWith('chg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
+  if (UI.chg && a !== 'chg-save-shop') UI.chg.arm = false;
+  if (a !== 'delete' && a !== 'off-shop' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del' && a !== 'fin-debt-del') UI.armed = null;
   const undo = !!b.dataset.undo;
   if (undo) { clearTimeout(toastTimer); $('#toast').innerHTML = ''; }
   switch (a) {
@@ -3249,6 +3271,8 @@ document.addEventListener('click', async ev => {
     case 'chg-del': { const C = UI.chg, i = Number(b.dataset.i), d = C.items[i]; if (d.id) d.removed = !d.removed; else C.items.splice(i, 1); C.err = ''; return chgRender(); }
     case 'chg-qty': { const d = UI.chg.items[Number(b.dataset.i)]; d.qty = Math.max(1, d.qty + Number(v)); return chgRender(); }
     case 'chg-save': return saveChg();
+    case 'chg-save-shop': if (!UI.chg.arm) { UI.chg.arm = true; return chgRender(); } UI.chg.arm = false; return saveChg(true);
+    case 'off-shop': if (UI.armed !== 'shop:' + id) { UI.armed = 'shop:' + id; return moreBox(id); } return offInShop(id);
     case 'pw': return isAdmin() ? pwBox() : null;
     case 'pw-who': return isAdmin() ? pwBox(id) : null;
     case 'pw-save': return pwSave(id);

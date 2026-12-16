@@ -117,3 +117,20 @@ At packing the team cannot tell the car ornaments apart: the order carries only 
 - Open orders that are already here without a picture (14855, 14899, 14915, 14923, 14925 on 15.12.2026): please send an `order.updated` for them once `preview` is filled.
 - The ornament is now a known product here (recognised by its name „Украшение за автомобил“, the `kind` it comes with was not `car`). If it has a fixed `product_id` or `kind`, please write it in `workflow-vrazka.md` so it can be tied to that instead of the name.
 
+## `order.cancel`: Workflow asks the shop to cancel an order (asked 16.12.2026, owner's wish)
+
+The first call in the other direction. The owner's condition, in his words: „искам единствено да може да се откаже поръчка, без разрешения за триене“. So this door may do ONE thing: change the status of one order to `cancelled`. It must not delete, change or sweep anything: no orders, products, files, pictures or projects, and no refund.
+
+- `POST https://meivi.bg/wp-json/meivi/v1/workflow/cancel`, JSON. Headers: `X-Meivi-Event: order.cancel`, `X-Meivi-Signature` = base64 of HMAC-SHA256 of the raw body, with the same secret as the events the shop sends.
+- Body: `{ "event": "order.cancel", "order": { "id": 7025, "number": "7025" }, "reason": "changed", "at": 1797447600 }`. `at` = unix seconds.
+- Refuse with 401: wrong signature, no secret, connection switched off, or `at` more than 5 minutes away from now. Take only orders that were sent to Workflow (`_meivi_wf_sent`), and only when `id` and `number` belong to the same order; otherwise 404.
+- Answers (JSON): 200 `{"result":"cancelled"}` (also when it was already cancelled), 200 `{"result":"completed"}` when the order is completed or refunded: nothing is changed then. Anything else counts as a failure and the team sees „Сайтът не отговори. Опитай пак.“
+- Cancel only from `processing`, `on-hold`, `pending`. Add an order note: „Отказана от Workflow“ and the reason.
+- `reason`:
+  - `declined`: the customer does not want the order. Exactly what happens today when the owner cancels it by hand in the admin.
+  - `changed`: the customer changed the order by phone; **it is still being made** and is sent with a hand-made waybill. So for this reason: no „поръчката е отказана“ e-mail to the customer; no `orders/cancelled` to the configurator server (it would delete the pictures 30 days later); the „QR история“ page stays open (`story-shop.php` closes it on `cancelled`). Keep the reason in the order's meta before the status changes, so these three can check it.
+- The `order.cancelled` event may be sent back as usual.
+- Try it on the local copy first, then on one test order, never on a real one. Say here when it is live: the buttons in the app are ready and wait for that.
+
+
+Live on both sides since 16.12.2026. In Workflow the reason `changed` is not offered for orders paid by card (N-18 document).

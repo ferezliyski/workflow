@@ -138,3 +138,7 @@ Nothing in the finance sums comes from `orders`; they are shown there only for c
 ## Changes made in the app
 
 `orders.changes` (jsonb list, 16.12.2026): `[{at, by, t: [lines], f: [items|address|phone|recipient]}]`, written by the app. `meivi_event` (`order.updated`) keeps every field named in `f`. `orders.shop_sum`: the products' sum as the shop last sent it, kept from the first change of the products, so a later change in the shop is noticed.
+
+## Cancelling in the shop (16.12.2026)
+
+Edge Function `meivi-cancel` (`verify_jwt` off, the order is read and marked with the caller's own login): signs `order.cancel` with `MEIVI_SECRET` and posts it to the shop; on `cancelled` sets `orders.cancelled_at`. It deletes nothing. An order with `cancelled_at` no longer takes `order.tracking` / `order.shipment` from the shop, and `econt_refresh` asks Econt about its hand-typed waybill. `order.updated` (the shop put it back to work) clears `cancelled_at`.
