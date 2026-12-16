@@ -517,7 +517,8 @@ button.st-row{appearance:none;width:100%;background:none;border:0;border-bottom:
 .step.photo{border-style:dashed;border-color:var(--photo)}
 .step.photo.on{border-style:dashed;background:none;border-color:var(--photo);color:var(--photo)}
 .step.photo.on small{color:inherit}
-.sep{margin:16px 0 0;padding-top:12px;border-top:1.5px dashed var(--line)}
+.sep{margin:16px 0 0;padding-top:16px;border-top:1.5px dashed var(--line)}
+.sep > :first-child{margin-top:0 !important}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 
 /* summary */
@@ -607,7 +608,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261216-2012';
+const VERSION = '20261216-2014';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -1286,10 +1287,10 @@ function bodyHtml(o) {
       ? `<span class="lbl">${o.paid ? 'Платена с карта' : 'Наложен платеж'}</span><div class="cod-row"><p class="cod">${e(money(o.delivery_price != null ? o.price : codOf(o)))}</p>${payBtn}</div>${o.delivery_price != null ? `<p class="small muted">Общо ${e(money(codOf(o)))} · Доставка ${e(money(o.delivery_price))}</p>` : ''}`
       : `<label class="lbl" for="prc-${o.id}">Цена (наложен платеж), €</label>
     <div class="inline"><input class="field" id="prc-${o.id}" data-field="price" data-id="${o.id}" value="${e(priceInput(o.price))}" inputmode="decimal" autocomplete="off">${payBtn}</div>`}
-    ${o.note ? `<div class="prev cnote-in"><p class="prev-h">✎ ${o.shop_order_id ? 'Бележка от клиента' : 'Бележка'}</p><p class="cnote-txt">${e(o.note)}</p></div>` : ''}
+    ${o.note || (o.changes || []).length || o.needs_confirm ? '<div class="sep">' : ''}${o.note ? `<div class="prev cnote-in"><p class="prev-h">✎ ${o.shop_order_id ? 'Бележка от клиента' : 'Бележка'}</p><p class="cnote-txt">${e(o.note)}</p></div>` : ''}
     ${(o.changes || []).length ? `<div class="prev chgd"><p class="prev-h">✎ Променена</p>${o.changes.slice().reverse().map(c => `<div class="chg-log"><small>${e(when(c.at))}${nameOf(c.by) ? ' · ' + e(nameOf(c.by)) : ''}</small>${(c.t || []).map(x => `<p>${e(x)}</p>`).join('')}</div>`).join('')}</div>` : ''}
-    ${o.needs_confirm ? `<div class="steps" style="margin-top:12px">${stepBtn('confirm', o.id, 'Клиентът потвърди по телефона', o.confirmed_at, o.confirmed_by, 'wait')}</div>` : ''}
-    ${items}
+    ${o.needs_confirm ? `<div class="steps" style="margin-top:12px">${stepBtn('confirm', o.id, 'Клиентът потвърди по телефона', o.confirmed_at, o.confirmed_by, 'wait')}</div>` : ''}${o.note || (o.changes || []).length || o.needs_confirm ? '</div>' : ''}
+    <div class="sep">${items}</div>
     <div class="sep"><div class="steps">
       ${stepBtn('pack', o.id, 'Опаковано', o.packed_at, o.packed_by)}
     </div></div>
