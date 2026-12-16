@@ -23,4 +23,7 @@ with sync_playwright() as p:
                 page.click('[aria-label="Копирай телефона"]'); page.wait_for_timeout(150); print('   ', page.inner_text('#toast')); page.click('[aria-label="Копирай името"]'); page.wait_for_timeout(150); print('   ', page.inner_text('#toast'))
                 page.click('[aria-label="Редактирай телефона"]'); page.wait_for_timeout(150); print('    edit field focused:', page.evaluate("document.activeElement.id.startsWith('ph-')")); page.click('[data-act=phone-done]'); page.wait_for_timeout(250)
             page.locator('.pop-in button:has-text("Затвори")').first.click(); page.wait_for_timeout(200)
+        page.click('[data-act=search]'); page.wait_for_timeout(400)
+        for q in ('0888111222', '+359888111222', '+359 888 111 222', '00359888111222', '0888 111', '+35988', '0899', 'чужбина'):
+            page.fill('#q', q); page.wait_for_timeout(120); print('   search', q, '->', page.locator('#olist .card .who').all_inner_texts())
         print('  overflow:', page.evaluate('document.documentElement.scrollWidth > innerWidth'), 'errors:', errs); b.close()
