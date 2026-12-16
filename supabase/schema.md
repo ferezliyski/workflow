@@ -147,3 +147,7 @@ Edge Function `meivi-cancel` (`verify_jwt` off, the order is read and marked wit
 
 - `public.edit_stages(p_item uuid, p_keys text[])` (runs with the caller's rights): removes unfinished stages not in the list, adds the missing ones, keeps finished ones first, the rest by `stage_defs.sort`.
 - `stage_changes`: log, one row per added or removed stage (`at, by, order_id, item_id, product_type_id, product, custom_design, stage_key, action`). Members add and read; nobody edits or deletes. `meivi_event` keeps the products of an order that has rows here. For the analysis: `select product, custom_design, stage_key, action, count(*) from stage_changes group by 1,2,3,4 order by 5 desc`.
+
+## Couples sets (16.12.2026)
+
+`designs.parts` (text[]): the two prints of a set when they differ, worded as in the shop's orders; empty = one print for both garments. `private.meivi_add_items` fills it from the first order of a new set.

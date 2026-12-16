@@ -601,7 +601,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261216-1924';
+const VERSION = '20261216-1937';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -629,7 +629,7 @@ function realApi() {
         sb.from('tasks').select('*').order('created_at'),
         sb.from('order_notes').select('*').order('created_at'),
         sb.from('orders').select('id, num, customer, phone, price, brand, channel, account, created_at, waybill_at, tracking, cancelled_at, swap_of, ship:shipment->>state, ship_at:shipment->>since, items(name, qty, is_tshirt, price)').order('created_at'),
-        sb.from('designs').select('id, brand, name, kind, category, active, product_type_id').order('name'),
+        sb.from('designs').select('id, brand, name, kind, category, active, product_type_id, parts').order('name'),
         sb.from('stock_levels').select('*'),
         this.loadReturns(),
         this.loadRequests()
@@ -882,7 +882,9 @@ const designsOf = typeId => { const t = (D.types || []).find(x => x.id === typeI
   // sets for couples are listed too (each garment is typed as its own product); a set with the same name as a single design is shown once
   const seen = new Set();
   return (D.designs || []).filter(x => x.active !== false && (x.product_type_id === typeId || (meiviTee && x.brand === 'Meivi' && !x.product_type_id)))
-    .filter(x => { const k = (x.category || '') + '|' + x.name.toLowerCase(); return seen.has(k) ? false : (seen.add(k), true); }); };
+    .filter(x => { const k = (x.category || '') + '|' + x.name.toLowerCase(); return seen.has(k) ? false : (seen.add(k), true); })
+    // a set with two different prints is two choices, worded exactly as in the shop's orders, so Returns and orders match
+    .flatMap(x => (x.parts || []).length ? x.parts.map(p => ({ ...x, name: `${x.name} (${p})` })) : [x]); };
 // what the courier collects: the products plus the delivery (site orders carry the delivery price)
 const codOf = o => o.price == null ? null : Number(o.price) + Number(o.delivery_price || 0);
 const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
@@ -1443,7 +1445,8 @@ function stockPlan() {
   return PLAN;
 }
 const missingFor = it => stockPlan().waiting.has(it.id);
-const retKey = (t, d, sz, c) => [t, String(d || '').trim().toLowerCase(), sz, c].join('|');
+// "(мъжка)" / "(дамска)" after a set's name only repeats the model, so it does not count in the comparison
+const retKey = (t, d, sz, c) => [t, String(d || '').trim().toLowerCase().replace(/ \((мъжка|дамска)\)$/, ''), sz, c].join('|');
 // shop option "С моя автомобил": the print is made with the customer's car, never with the standard design
 const myCar = it => /моя автомобил/i.test(it.note || '');
 // the book box: a lid text other than "MEIVI" is the customer's own words, so the ready lid must not be packed
