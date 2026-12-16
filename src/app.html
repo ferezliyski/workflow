@@ -491,11 +491,15 @@ button.st-row{appearance:none;width:100%;background:none;border:0;border-bottom:
 .step.done small{color:inherit;opacity:.75}
 .step.done b::before{content:"✓ "}
 .step.cur{border-color:var(--next)}
-.sts{display:flex;align-items:center;gap:3px;margin-top:10px}
-.sts i{flex:none;color:var(--soft);font-style:normal;font-size:17px;line-height:1}
-.sti{appearance:none;flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1.5px solid var(--line);border-radius:11px;background:none;color:var(--soft);cursor:pointer}
-.sti.cur{border-color:var(--next);color:var(--ink)}
-.sti.done{background:#2E9A55;border-color:#2E9A55;color:#fff}
+.sts{display:flex;flex-wrap:wrap;row-gap:8px;margin:10px -8px 0}
+.stc{appearance:none;position:relative;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:60px;padding:0;border:0;background:none;color:var(--soft);cursor:pointer}
+.stc.ar::before{content:"›";position:absolute;left:-4px;top:0;width:8px;line-height:42px;text-align:center;font-size:17px;color:var(--soft)}
+@media (min-width:375px){.sts{margin:10px -10px 0}.stc{width:64px}}
+.stc small{font-size:9.5px;line-height:13px;font-weight:600;white-space:nowrap;letter-spacing:-.1px}
+.sti{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1.5px solid var(--line);border-radius:11px}
+.stc.cur,.stc.done{color:var(--ink)}
+.stc.cur .sti{border-color:var(--next)}
+.stc.done .sti{background:#2E9A55;border-color:#2E9A55;color:#fff}
 .st-n{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:7px 0 0;font-size:13.5px;color:var(--soft)}
 .st-n b{color:var(--ink)}
 .stg-ov .ask-box{max-width:360px;gap:10px}
@@ -996,9 +1000,11 @@ const ST_ICO = {
   assemble: '<path d="M12 2L2 7l10 5 10-5z"/><path d="M2 12l10 5 10-5M2 17l10 5 10-5"/>'
 };
 const stIco = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ST_ICO[k] || '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>'}</svg>`;
+// short names, so each stays on one line under its icon
+const ST_SHORT = { approval: 'Одобрение', cutfile: 'Файл', print_pages: 'Страници', print_covers: 'Корици' };
 function stageRow(o, it) {
   const st = stagesOf(it), next = st.find(s => !s.done_at), cur = next && !it.photo_at;
-  return `<div class="sts">${st.map((s, i) => `${i ? '<i aria-hidden="true">›</i>' : ''}<button class="sti ${s.done_at ? 'done' : cur && next.id === s.id ? 'cur' : ''}" data-act="stage" data-id="${s.id}" aria-pressed="${!!s.done_at}" aria-label="${e(s.name)}" title="${e(s.name)}">${stIco(s.stage_key)}</button>`).join('')}</div>
+  return `<div class="sts">${st.map((s, i) => `<button class="stc ${i ? 'ar' : ''} ${s.done_at ? 'done' : cur && next.id === s.id ? 'cur' : ''}" data-act="stage" data-id="${s.id}" aria-pressed="${!!s.done_at}" aria-label="${e(s.name)}" title="${e(s.name)}"><span class="sti">${stIco(s.stage_key)}</span><small>${e(ST_SHORT[s.stage_key] || s.name)}</small></button>`).join('')}</div>
     <p class="st-n"><span>${next ? `${next.kind === 'wait' ? 'Чака' : 'Следва'}: <b>${e(next.name)}</b>` : '<b>Готово</b>'}</span>${o.packed_at || o.waybill_at ? '' : `<button class="link" data-act="stg-open" data-id="${it.id}">Етапи</button>`}</p>`;
 }
 // "Етапи": which stages this product goes through. Tapping only marks; "Запази" saves. A finished stage stays.

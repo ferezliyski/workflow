@@ -28,6 +28,7 @@ with sync_playwright() as p:
         page.evaluate("[...document.querySelectorAll('.card .who')].find(x => x.innerText.includes('Три Продукта')).click()"); page.wait_for_timeout(300)
         page.locator('.sts').first.scroll_into_view_if_needed(); page.screenshot(path=SHOTS + f'st-order-{width}.png')
         print('  under the rows:', page.locator('.st-n span').all_inner_texts(), '| rows fit:', page.evaluate("[...document.querySelectorAll('.sts')].every(r => r.scrollWidth <= r.clientWidth && new Set([...r.querySelectorAll('button')].map(b => b.offsetTop)).size === 1)"))
+        print('  names:', page.locator('.sts').nth(1).locator('small').all_inner_texts(), page.locator('.sts').nth(2).locator('small').all_inner_texts(), '| widest:', page.evaluate("Math.max(...[...document.querySelectorAll('.stc small')].map(x => Math.round(x.getBoundingClientRect().width)))"), '| icon:', page.locator('.sti').first.bounding_box()['width'])
         row = page.locator('.item').first; h = row.bounding_box()['height']
         row.locator('[aria-label="Печат"]').click(); page.wait_for_timeout(400); print('  tap on the printer:', page.evaluate(ST, n0), '|', page.inner_text('#toast').replace('\n', ' '), '| same height:', row.bounding_box()['height'] == h)
         row.locator('[aria-label="Печат"]').click(); page.wait_for_timeout(400); print('  again:', page.evaluate(ST, n0), '|', page.inner_text('#toast').replace('\n', ' '))
