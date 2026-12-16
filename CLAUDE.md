@@ -66,8 +66,8 @@ Open phones reload themselves. They compare `version.txt` with their own version
 
 - **Order source:**
   - brand: Meivi only (the choice is hidden while there is one brand: the order form picks it by itself; the lists are still generic, `options` kind 'brand');
-  - channel: TikTok, Instagram, Messenger, Viber, Сайт, Телефон;
-  - account: for Meivi TikTok only (Meivi, Auto, Inlove, Zodiac).
+  - channel: TikTok, Instagram, Messenger, Viber, Сайт, Телефон, Друго (16.12.2026);
+  - account (`accKind`): TikTok has its own list (Meivi, Auto, Inlove, Zodiac; `options` kind 'account'); Instagram and Messenger share one (Meivi, Meivi_gifts; kind 'account_ig', 16.12.2026). Not obligatory. Both lists are edited in "Настройки"; the statistics have an accordion for each.
 - **Products and stages:**
   - Each product type has default stages (`product_type_stages`), copied into `item_stages` per item.
   - Stage kind is 'work' or 'wait' (waiting for the customer, shown as "Чака клиента").

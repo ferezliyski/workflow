@@ -5,7 +5,7 @@ Snapshot of the live schema on 2026-11-18. The live database is the source of tr
 ## Tables (public)
 
 - **members**: user_id (= auth.users.id), name, is_admin, created_at
-- **options**: id, kind ('brand' | 'channel' | 'account' | 'missing'), value, sort. Unique (kind, value).
+- **options**: id, kind ('brand' | 'channel' | 'account' (TikTok) | 'account_ig' (Instagram and Messenger) | 'missing'), value, sort. Unique (kind, value).
   - `missing` is no longer used (replaced by the stock on 18.11.2026; the old rows were deleted).
 - **stage_defs**: key, name, kind ('work' | 'wait'), sort. Defines the stage catalogue.
 - **product_types**: id, name, is_tshirt, sizes text[], colors text[], sort, grp, model. grp groups t-shirt variants in the filter ('Тениски' = the brand's own cuts, 'Други тениски' = blanks for special cases). model = the blank's real model name, shown only in the stock.

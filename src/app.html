@@ -726,6 +726,8 @@ const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp
 const day = d => d ? new Date(d).toLocaleDateString('bg-BG', { day: 'numeric', month: 'short' }) : '';
 const nameOf = id => (D.members.find(m => m.user_id === id) || {}).name || '';
 const opts = kind => D.options.filter(o => o.kind === kind);
+// which list of accounts a channel has: TikTok its own, Instagram and Messenger share one, the others none
+const accKind = (brand, channel) => brand !== 'Meivi' ? '' : channel === 'TikTok' ? 'account' : ['Instagram', 'Messenger'].includes(channel) ? 'account_ig' : '';
 function themeNow() { try { return localStorage.getItem('wf-theme') || 'auto'; } catch (x) { return 'auto'; } }
 function setTheme(t) {
   try { if (t === 'auto') localStorage.removeItem('wf-theme'); else localStorage.setItem('wf-theme', t); } catch (x) { /* optional */ }
@@ -2043,7 +2045,7 @@ function viewSettings() {
   return `<button class="link back" data-act="tab" data-v="profile">← Профил</button>
     <div class="top"><h1>Настройки</h1><span>${e(nameOf(me.id))}</span></div>
     <p class="small muted" style="margin-bottom:10px">Екип: ${e(D.members.map(m => m.name).join(', '))}</p>
-    ${listBlock('brand', 'Марки')}${listBlock('channel', 'Канали')}${listBlock('account', 'TikTok акаунти на Meivi')}
+    ${listBlock('brand', 'Марки')}${listBlock('channel', 'Канали')}${listBlock('account', 'TikTok акаунти')}${listBlock('account_ig', 'Instagram и Messenger акаунти')}
     <h2 style="margin:18px 0 10px;font-size:16px">Тениски</h2>${tees}
     <button class="btn ghost wide" data-act="logout" style="margin-top:8px">Изход</button>
     <p class="small muted" style="margin-top:14px;text-align:center">Версия ${e(VERSION)}</p>`;
@@ -2155,7 +2157,8 @@ function viewStats() {
     return `<div class="tbl-wrap"><table class="cmp"><thead><tr><th></th><th>Тази</th><th>Миналата</th><th></th></tr></thead><tbody>${line('Поръчки', A.length, B.length, String)}${line('Оборот', sumOf(A), sumOf(B), eur)}</tbody></table></div>`; };
   const prodMap = new Map(); list.forEach(h => (h.items || []).forEach(it => prodMap.set(it.name, (prodMap.get(it.name) || 0) + (it.qty || 1))));
   const prods = [...prodMap.entries()].map(([kk, v]) => ({ k: kk, v })).sort((a, b) => b.v - a.v);
-  const chans = groupBy(list, h => h.channel), accs = groupBy(list.filter(h => h.channel === 'TikTok'), h => h.account || 'Без акаунт');
+  const chans = groupBy(list, h => h.channel), accs = groupBy(list.filter(h => h.channel === 'TikTok'), h => h.account || 'Без акаунт'),
+    metaAccs = groupBy(list.filter(h => ['Instagram', 'Messenger'].includes(h.channel)), h => `${h.channel} · ${h.account || 'Без акаунт'}`);
   const byPhone = new Map(); D.history.forEach(h => { const key = phoneKey(h.phone); if (key) byPhone.set(key, (byPhone.get(key) || []).concat(h)); });
   const repeat = list.filter(h => { const key = phoneKey(h.phone); return key && !h.swap_of && byPhone.get(key).some(x => x.id !== h.id && isBefore(x, h)); }).length;
   const monthsHtml = () => { const now = new Date(), rows = [];
@@ -2182,6 +2185,7 @@ function viewStats() {
     ${prods.length ? acc('prods', 'Продукти', () => bars(prods, r => `${r.v} бр.`)) : ''}
     ${chans.length ? acc('chan', 'По канал', () => bars(chans, cnt)) : ''}
     ${accs.length ? acc('accs', 'TikTok акаунти', () => bars(accs, cnt)) : ''}
+    ${metaAccs.length ? acc('meta', 'Instagram и Messenger акаунти', () => bars(metaAccs, cnt)) : ''}
     ${acc('rep', `Повторни клиенти · ${repeat}`, () => `<p class="st-note">${list.length ? Math.round(repeat / list.length * 100) : 0}% от поръчките</p>`)}
     ${acc('months', 'По месеци', monthsHtml)}
     ${acc('goal', `Цел на ден${X.goal ? ' · ' + X.goal : ''}`, goalHtml)}`;
@@ -2855,7 +2859,7 @@ function renderForm() {
     <label class="lbl" for="f-address">Адрес за доставка</label><textarea class="field" id="f-address" rows="2" autocomplete="off">${e(F.address)}</textarea>
     ${oneBrand ? '' : `<span class="lbl">Марка</span>${pick('f-brand', 'brand', F.brand)}`}
     <span class="lbl">Канал</span>${pick('f-channel', 'channel', F.channel)}
-    ${F.brand === 'Meivi' && F.channel === 'TikTok' ? `<span class="lbl">TikTok акаунт</span>${pick('f-account', 'account', F.account)}` : ''}
+    ${accKind(F.brand, F.channel) ? `<span class="lbl">${e(F.channel)} акаунт</span>${pick('f-account', accKind(F.brand, F.channel), F.account)}` : ''}
     <span class="lbl">Продукти</span>
     ${F.items.map((it, i) => `<div class="draft"><span>${itemLabelHtml(it)}${parsePrice(it.price) != null ? ' · ' + e(money(parsePrice(it.price) * it.qty)) : ''}<br><span class="small muted">${e(draftStages(it).map(s => s.name).join(' → ') || 'без етапи')}</span></span><button class="link" data-act="f-rm" data-v="${i}">Махни</button></div>`).join('')}
     ${editorHtml()}
@@ -2899,7 +2903,7 @@ async function saveOrder() {
   try {
     const newId = await api.createOrder({
       customer: F.customer.trim(), phone: F.phone.trim(), recipient: F.recipient.trim(), address: F.address.trim(), price: '', brand: F.brand, channel: F.channel,
-      account: F.brand === 'Meivi' && F.channel === 'TikTok' ? F.account : '',
+      account: accKind(F.brand, F.channel) ? F.account : '',
       note: F.note.trim(), urgent: F.urgent, due: F.due, needs_confirm: !F.swap && !!F.confirm,
       items: F.items.map(it => ({
         product_type_id: it.typeId === 'custom' ? '' : it.typeId, name: it.name.trim(),
@@ -3539,7 +3543,7 @@ document.addEventListener('click', async ev => {
     /* form */
     case 'f-close': F = null; return renderForm();
     case 'f-brand': F.brand = v; return renderForm();
-    case 'f-channel': F.channel = v; return renderForm();
+    case 'f-channel': if (accKind(F.brand, v) !== accKind(F.brand, F.channel)) F.account = ''; F.channel = v; return renderForm();
     case 'f-swap-pay': F.swap.pay = v; F.err = ''; return renderForm();
     case 'swap': { const o = findOrder(id); closeAsk(); if (!o) return; UI.open = null; renderPop(); return openSwap(o); }
     case 'swap-list': UI.swapList = !!v; if (v) { UI.noSize = false; UI.photoList = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
