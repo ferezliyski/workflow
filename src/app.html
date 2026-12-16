@@ -187,6 +187,32 @@ table.stock-in .field{min-height:40px;padding:0 4px;text-align:center}
 .notice{background:var(--surface);box-shadow:0 10px 40px rgba(0,0,0,.35);color:var(--ink);border-radius:18px;padding:26px 22px 20px;max-width:360px;width:100%;text-align:center;border:3px dashed #e0a800}
 .notice .ico{font-size:44px;line-height:1}
 .ask-box{background:var(--surface);color:var(--ink);border-radius:16px;padding:18px 16px 16px;max-width:340px;width:100%;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.chg .ask-box{max-width:420px}
+.chg.top{align-items:flex-start;padding-top:calc(env(safe-area-inset-top) + 20px)}
+.chg-scroll{max-height:56vh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.chg-it{padding:10px 0 12px;border-top:1px solid var(--line)}
+.chg-it:first-child{border-top:0;padding-top:0}
+.chg-it.off .chg-n span{text-decoration:line-through;color:var(--soft)}
+.chg-n{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 8px;font-size:13.5px;font-weight:800}
+.chg-it .chip{text-align:left;overflow-wrap:anywhere}
+.chg .dif{border-color:#C2620E;color:#C2620E}
+.chg .miss{border-style:dashed;border-color:var(--accent);color:var(--accent)}
+.chg-q{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:700}
+.chg-q button{width:40px;height:40px;flex:none;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-size:20px;font-weight:700}
+.chg-q b{min-width:24px;text-align:center}
+.chg-q .field{width:90px;min-height:40px;margin-left:auto;text-align:right}
+.chg-more{display:flex;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.chg-more .btn{flex:1 1 auto;padding:0 8px;font-size:13.5px}
+.chg .actions .btn{flex:1}
+.chg-sum{display:flex;justify-content:space-between;gap:10px;margin:0;font-size:15px}
+.chg-sum:empty{display:none}
+.chg-sum s{color:var(--soft);font-weight:600}
+.badge.chgd,.card-top .badge.chgd{background:#C2620E;color:#fff;box-shadow:none}
+.prev.chgd{background:none;box-shadow:inset 0 0 0 2px #C2620E}
+.prev.chgd .prev-h{color:#C2620E}
+.chg-log{margin-top:6px;font-size:13.5px;overflow-wrap:anywhere}
+.chg-log small{color:var(--soft)}
+.chg-log p{margin:1px 0 0;font-weight:700}
 .ask-box h2{margin:0 0 4px;font-size:18px;text-align:center}
 .notice h2{font-size:24px;margin:10px 0 6px}
 .notice p{margin:0 0 18px;color:var(--soft)}
@@ -293,6 +319,8 @@ a{color:var(--ink)}
 .fdone .btn{flex:1}
 .sent{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:10px;font-weight:700;color:var(--next)}
 .sent .link{padding:2px 0;font-size:13px;color:var(--soft)}
+.actions.three{flex-wrap:nowrap}
+.actions.three .btn{flex:1 1 auto;min-width:0;padding:0 9px;font-size:13.5px;line-height:1.2}
 .actions.send{margin-top:10px;flex-wrap:nowrap}
 .actions.send .btn{flex:1;min-width:0;padding:0 10px;line-height:1.2}
 .sec{display:flex;align-items:baseline;gap:6px;margin:6px 2px 10px;font-size:14px;font-weight:800;letter-spacing:.02em}
@@ -886,6 +914,7 @@ function cardHtml(o) {
   const src = [o.brand, o.channel, o.account].filter(Boolean).join(' · ') + (o.shop_name ? ' ' + o.shop_name : '');
   const badges = [
     twins(o).length ? `<span class="badge twin">${twinTxt(twins(o).length)}</span>` : '',
+    (o.changes || []).length ? '<span class="badge chgd">✎ Променена</span>' : '',
     o.swap_of ? '<span class="badge swap">🔁 Замяна</span>' : '',
     o.cancelled_at ? '<span class="badge urgent">Отказана в сайта</span>' : '',
     o.paid || o.paid_manual ? '<span class="badge paid">Платена</span>' : '',
@@ -973,6 +1002,104 @@ function startItemEdit(orderId, itemId) {
   renderPop();
   setTimeout(() => { const b = $('#ie-box'); if (b) b.scrollIntoView({ block: 'nearest' }); }, 30);
 }
+/* "Промяна": the customer calls and wants something else. One window with the whole order; nothing is saved until "Запази".
+   Every saved change is written in orders.changes (badge on the card, list in the order); the shop does not overwrite it. */
+const chgDraft = it => Object.assign(blankItem(), { id: it.id, typeId: it.product_type_id || 'custom', name: it.name, size: it.size || '', color: it.color || '', qty: it.qty || 1, price: priceInput(it.price), design: it.design || '', custom: !!it.custom_design, note: it.note || '',
+  stages: stagesOf(it).map(x => ({ key: x.stage_key, name: x.name, kind: x.kind, sort: x.sort, done: !!x.done_at })) });
+const chgName = d => [d.design, d.typeId === 'custom' ? d.name : (typeOf(d.typeId) || {}).name].filter(Boolean).join(' · ') || 'Продукт';
+const chgTee = d => !!(typeOf(d.typeId) || {}).is_tshirt;
+function chgLine(a, b) {
+  const p = [], ch = (l, x, y) => { if (x !== y) p.push(`${l} ${x || '—'} → ${y || '—'}`); }, nm = d => d.typeId === 'custom' ? d.name : (typeOf(d.typeId) || {}).name;
+  ch('модел', nm(a), nm(b)); ch('дизайн', a.design || (a.custom ? 'Персонален' : ''), b.design || (b.custom ? 'Персонален' : '')); ch('размер', a.size, b.size); ch('цвят', a.color, b.color); ch('брой', a.qty, b.qty);
+  ch('цена', money(priceStr(a.price)), money(priceStr(b.price))); if (a.note.trim() !== b.note.trim()) p.push(`бележка: ${b.note.trim() || '—'}`);
+  return p.length ? `${chgName(a)}: ${p.join(', ')}` : '';
+}
+// the patch that remembers a change (f: what the shop must not overwrite any more)
+const chgPatch = (o, t, f) => ({ changes: [...(o.changes || []), { at: new Date().toISOString(), by: me.id, t, f }],
+  ...(f.includes('items') && o.shop_order_id && o.shop_sum == null ? { shop_sum: Math.round(itemsOf(o).reduce((x, it) => x + (lineSum(it) || 0), 0) * 100) / 100 } : {}) });
+// a name, address or phone typed over the old one directly in the order counts as a change too (filling an empty field does not)
+const CHG_FIELD = { address: 'Адрес', phone: 'Телефон', recipient: 'Име за доставка' };
+const fieldChg = (id, k, v) => { const o = findOrder(id), old = o && String(o[k] || '').trim(); if (!CHG_FIELD[k] || !old || old === v) return {};
+  const p = chgPatch(o, [`${CHG_FIELD[k]}: ${old} → ${v || '—'}`], [k]); o[k] = v; o.changes = p.changes; return p; };
+const chgPhys = (a, b) => ['typeId', 'size', 'color', 'design', 'custom'].some(k => a[k] !== b[k]);
+// made already, but for the old choice: it has to be made again (a print without the t-shirt still fits another size)
+const chgRedo = d => { if (!d.o) return false; const done = d.o.stages.filter(x => x.done); return done.length > 0 && chgPhys(d.o, d) && (done.some(x => x.key === 'press') || d.o.design !== d.design || d.o.custom !== d.custom || d.o.stages.every(x => x.done)); };
+const chgSum = l => l.filter(d => !d.removed).reduce((x, d) => x + (parsePrice(d.price) || 0) * d.qty, 0);
+function openChg(id) {
+  const o = findOrder(id); if (!o) return;
+  UI.chg = { orderId: id, view: '', at: 0, items: itemsOf(o).map(it => { const d = chgDraft(it); d.o = { ...d }; return d; }), address: o.address || '', phone: o.phone || '', log: [], f: [], err: '', sum0: Math.round(itemsOf(o).reduce((x, it) => x + (lineSum(it) || 0), 0) * 100) / 100 };
+  chgRender();
+}
+function chgSumHtml() {
+  const C = UI.chg, o = findOrder(C.orderId), was = itemsOf(o).reduce((x, it) => x + (lineSum(it) || 0), 0), del = Number(o.delivery_price || 0), now = chgSum(C.items);
+  if (!was && !now) return '';
+  return Math.abs(was - now) < .005 ? `<span>Сума</span><b>${e(money(now + del))}</b>` : `<span>Сума</span><b><s>${e(money(was + del))}</s> → ${e(money(now + del))}</b>`;
+}
+function chgRender() {
+  const C = UI.chg, o = C && findOrder(C.orderId); if (!o) return closeAsk();
+  const old = $('#ask .chg-scroll'), y = old && C.shown === '' && C.view === '' ? old.scrollTop : C.y || 0; if (C.shown === '') C.y = y; C.shown = C.view;
+  const d = C.items[C.at], t = d && typeOf(d.typeId);
+  const opts = (k, list, cur) => `<div class="chips chg-opts">${list.map(([v, l]) => `<button class="chip" data-act="chg-set" data-k="${k}" data-v="${e(v)}" aria-pressed="${cur === v}">${e(l)}</button>`).join('')}</div>`;
+  const back = '<button class="btn ghost" data-act="chg-view" data-v="">Назад</button>';
+  let h = '';
+  if (C.view === 'size') h = `<h2>Размер</h2>${opts('size', t.sizes.map(x => [x, x]), d.size)}${back}`;
+  else if (C.view === 'color') h = `<h2>Цвят</h2>${opts('color', t.colors.map(x => [x, x]), d.color)}${back}`;
+  else if (C.view === 'typeId') h = `<h2>Модел</h2>${opts('typeId', D.types.filter(x => x.is_tshirt).map(x => [x.id, x.name]), d.typeId)}${back}`;
+  else if (C.view === 'add') h = `<h2>Добави продукт</h2><div class="chips chg-opts chg-scroll">${D.types.map(x => `<button class="chip" data-act="chg-add" data-v="${x.id}">${e(x.name)}</button>`).join('')}</div>${back}`;
+  else if (C.view === 'design') h = `<h2>Дизайн</h2><input class="field" id="chg-dq" value="" placeholder="${e(d.design)}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Дизайн"><div class="dlist" id="chg-dl">${designList('chg', d.typeId, '')}</div>
+    <button class="btn ghost" data-act="chg-own">Персонален дизайн</button>${back}`;
+  else if (C.view === 'note') h = `<h2>Бележка за продукта</h2><textarea class="field" id="chg-note" rows="4" autocomplete="off">${e(d.note)}</textarea><button class="btn" data-act="chg-view" data-v="">Готово</button>`;
+  else if (C.view === 'address') h = `<h2>Адрес</h2><textarea class="field" id="chg-address" rows="3" autocomplete="off">${e(C.address)}</textarea><button class="btn" data-act="chg-view" data-v="">Готово</button>`;
+  else if (C.view === 'phone') h = `<h2>Телефон</h2><input class="field" id="chg-phone" type="tel" value="${e(C.phone)}" autocomplete="off"><button class="btn" data-act="chg-view" data-v="">Готово</button>`;
+  else {
+    const chip = (i, v, l, cls) => `<button class="chip ${cls || ''}" data-act="chg-view" data-v="${v}" data-i="${i}">${e(l)}</button>`;
+    h = `<h2>Промяна</h2><div class="chg-scroll">${C.items.map((x, i) => { const tee = chgTee(x), dif = k => x.o && x.o[k] !== x[k] ? 'dif' : '';
+      if (x.removed) return `<div class="chg-it off"><p class="chg-n"><span>${e(chgName(x))}</span><button class="link" data-act="chg-del" data-i="${i}">Върни</button></p></div>`;
+      return `<div class="chg-it"><p class="chg-n"><span>${e(tee ? 'Продукт ' + (i + 1) : chgName(x))}${x.o ? '' : ' · нов'}</span><button class="link" data-act="chg-del" data-i="${i}">Махни</button></p>
+        <div class="chips">${tee ? chip(i, 'design', x.design || (x.custom ? 'Персонален' : 'Дизайн'), dif('design') || (x.design || x.custom ? '' : 'miss')) + chip(i, 'typeId', typeOf(x.typeId).name, dif('typeId')) + chip(i, 'size', x.size || 'Размер', dif('size') || (x.size ? '' : 'miss')) + chip(i, 'color', x.color || 'Цвят', dif('color') || (x.color ? '' : 'miss'))
+          : chip(i, 'note', x.note ? (x.note.length > 60 ? x.note.slice(0, 60) + '…' : x.note) : 'Бележка', dif('note'))}</div>
+        <div class="chg-q"><button data-act="chg-qty" data-i="${i}" data-v="-1" aria-label="По-малко">−</button><b>${x.qty}</b><button data-act="chg-qty" data-i="${i}" data-v="1" aria-label="Повече">+</button><input class="field" data-chg="price" data-i="${i}" inputmode="decimal" value="${e(x.price)}" autocomplete="off" aria-label="Цена за брой"><span>€</span></div>
+        ${chgRedo(x) ? '<p class="warn">Вече е направен: ще се прави наново</p>' : ''}</div>`; }).join('')}
+      <div class="chg-more"><button class="btn ghost" data-act="chg-view" data-v="add">+ Продукт</button><button class="btn ghost ${C.address !== (o.address || '') ? 'dif' : ''}" data-act="chg-view" data-v="address">Адрес</button><button class="btn ghost ${C.phone !== (o.phone || '') ? 'dif' : ''}" data-act="chg-view" data-v="phone">Телефон</button></div></div>
+      <p class="chg-sum" id="chg-sum">${chgSumHtml()}</p>${C.err ? `<p class="err" role="alert" style="margin:0">${e(C.err)}</p>` : ''}
+      <div class="actions" style="margin:0"><button class="btn" data-act="chg-save" ${C.busy ? 'disabled' : ''}>Запази</button><button class="btn ghost" data-act="chg-x">Откажи</button></div>`;
+  }
+  askBox(h);
+  const ov = $('#ask'); ov.dataset.act = 'chg-none'; ov.classList.add('chg'); if (['design', 'note', 'address', 'phone'].includes(C.view)) ov.classList.add('top');
+  const sc = $('#ask .chg-scroll'); if (sc && !C.view) sc.scrollTop = y;
+}
+async function saveChg() {
+  const C = UI.chg, o = findOrder(C.orderId); if (!o || C.busy) return;
+  const bad = t => { C.err = t; C.busy = false; chgRender(); };
+  const left = C.items.filter(d => !d.removed);
+  if (!left.length) return bad('Трябва да остане поне един продукт.');
+  if (left.some(d => chgTee(d) && (!d.size || !d.color))) return bad('Избери размер и цвят.');
+  if (left.some(d => !d.id && !String(d.price).trim())) return bad('Напиши цена на новия продукт.');
+  C.err = ''; C.busy = true; chgRender();
+  const put = (d, id, qty, reset, stages) => { const t = typeOf(d.typeId), tee = chgTee(d); return api.saveItem({ id: id || '', order_id: C.orderId, product_type_id: d.typeId === 'custom' ? '' : d.typeId, name: t ? t.name : d.name, is_tshirt: tee, size: tee ? d.size : '', color: tee ? d.color : '', qty,
+    custom_design: !!d.custom, note: d.note.trim(), price: priceStr(d.price), design: d.design.trim(), reset_stages: reset, stages: stages.map(x => ({ key: x.key, name: x.name, kind: x.kind })) }); };
+  const freeRet = async d => { for (const r of (D.returns || []).filter(r => r.used_item_id === d.id)) await api.update('returns', r.id, { used_item_id: null, used_at: null }); };
+  const did = (line, work) => { C.log.push(line); if (!C.f.includes('items')) C.f.push('items'); if (work) C.work = true; };
+  try {
+    for (const d of C.items) {
+      if (d.removed) { if (d.id && !d.gone) { await freeRet(d); await api.remove('items', d.id); d.gone = true; did(`Махнат: ${chgName(d.o)}`, true); } continue; }
+      if (!d.id) { d.id = await put(d, '', d.qty, true, draftStages(d)); d.o = { ...d }; did(`Добавен: ${chgName(d)}${[d.size, d.color].filter(Boolean).map(x => ' · ' + x).join('')}`, true); continue; }
+      const line = chgLine(d.o, d); if (!line) continue;
+      const redo = chgRedo(d), reset = redo || d.custom !== d.o.custom, made = !reset && d.o.stages.some(x => x.done), extra = made && d.qty > d.o.qty ? d.qty - d.o.qty : 0;
+      const stages = d.custom !== d.o.custom ? draftStages(d) : d.o.stages;
+      if (redo) await freeRet(d);
+      await put(d, d.id, extra ? d.o.qty : d.qty, reset, stages);
+      if (extra) await put(d, '', extra, true, stages);   // the ones already made stay made; only the extra pieces are new work
+      const work = chgPhys(d.o, d) || d.qty !== d.o.qty || d.note.trim() !== d.o.note.trim(); d.o = { ...d }; did(line, work);
+    }
+    const patch = {}, ad = C.address.trim(), ph = C.phone.trim(), log = [...C.log], f = [...C.f];
+    if (ad !== (o.address || '').trim()) { patch.address = ad; log.push(`Адрес: ${o.address || '—'} → ${ad || '—'}`); f.push('address'); }
+    if (ph !== (o.phone || '').trim()) { patch.phone = ph; log.push(`Телефон: ${o.phone || '—'} → ${ph || '—'}`); f.push('phone'); }
+    if (log.length) await api.update('orders', o.id, { ...patch, ...chgPatch(o, log, f), ...(C.sum0 != null && o.shop_order_id && o.shop_sum == null && f.includes('items') ? { shop_sum: C.sum0 } : {}), ...(C.work && o.packed_at ? { packed_at: null, packed_by: null } : {}) });
+    UI.chg = null; closeAsk(); if (log.length) toast(C.work && o.packed_at ? 'Променена · опаковай я пак' : 'Промяната е запазена');
+    await refresh(true);
+  } catch (x) { bad('Не успях да запазя. Провери интернета и опитай пак.'); }
+}
 function needsReset(IE) {
   const d = IE.draft, o = IE.orig;
   if (!o) return true;
@@ -988,13 +1115,16 @@ async function saveItemEdit() {
   if (d.typeId === 'custom' && !d.name.trim()) { IE.err = 'Напиши име на продукта.'; return renderPop(); }
   if (d.typeId === 'custom') d.stages.sort((a, b) => a.sort - b.sort);
   const reset = needsReset(IE);
+  const o = findOrder(IE.orderId), was = IE.itemId && itemsOf(o).find(x => x.id === IE.itemId), line = was ? chgLine(chgDraft(was), d) : `Добавен: ${chgName(d)}${[d.size, d.color].filter(Boolean).map(x => ' · ' + x).join('')}`;
+  const mark = line ? chgPatch(o, [line], ['items']) : null;
   try {
     await api.saveItem({
       id: IE.itemId || '', order_id: IE.orderId, product_type_id: d.typeId === 'custom' ? '' : d.typeId,
       name: d.typeId === 'custom' ? d.name.trim() : t.name, is_tshirt: !!(t && t.is_tshirt),
       size: t && t.is_tshirt ? d.size : '', color: t && t.is_tshirt ? d.color : '', qty: d.qty,
-      custom_design: !!(t && t.is_tshirt && d.custom), note: d.note.trim(), price: priceStr(d.price), design: t && t.is_tshirt ? d.design.trim() : '', reset_stages: reset, stages: draftStages(d)
+      custom_design: !!(t && t.is_tshirt && d.custom), note: d.note.trim(), price: priceStr(d.price), design: d.design.trim(), reset_stages: reset, stages: draftStages(d)
     });
+    if (mark) await api.update('orders', IE.orderId, mark);
     UI.itemEdit = null;
     toast(IE.itemId ? 'Продуктът е променен' : 'Продуктът е добавен');
     await refresh(true);
@@ -1052,6 +1182,7 @@ function bodyHtml(o) {
       : `<label class="lbl" for="prc-${o.id}">Цена (наложен платеж), €</label>
     <div class="inline"><input class="field" id="prc-${o.id}" data-field="price" data-id="${o.id}" value="${e(priceInput(o.price))}" inputmode="decimal" autocomplete="off">${payBtn}</div>`}
     ${o.note ? `<div class="prev cnote-in"><p class="prev-h">✎ ${o.shop_order_id ? 'Бележка от клиента' : 'Бележка'}</p><p class="cnote-txt">${e(o.note)}</p></div>` : ''}
+    ${(o.changes || []).length ? `<div class="prev chgd"><p class="prev-h">✎ Променена</p>${o.changes.slice().reverse().map(c => `<div class="chg-log"><small>${e(when(c.at))}${nameOf(c.by) ? ' · ' + e(nameOf(c.by)) : ''}</small>${(c.t || []).map(x => `<p>${e(x)}</p>`).join('')}</div>`).join('')}</div>` : ''}
     ${o.needs_confirm ? `<div class="steps" style="margin-top:12px">${stepBtn('confirm', o.id, 'Клиентът потвърди по телефона', o.confirmed_at, o.confirmed_by, 'wait')}</div>` : ''}
     ${items}
     <div class="sep"><div class="steps">
@@ -1068,8 +1199,9 @@ function bodyHtml(o) {
     <span class="lbl">Бележки</span>
     <div class="notes">${notesOf(o.id).map(n => `<div class="note">${n.author === me.id || isAdmin() ? `<button class="note-x${UI.armed === 'note:' + n.id ? ' armed' : ''}" data-act="note-del" data-id="${n.id}" aria-label="Изтрий бележката">${UI.armed === 'note:' + n.id ? 'Изтрий' : '✕'}</button>` : ''}<b>${e(nameOf(n.author) || '—')}</b><time>${e(when(n.created_at))}</time><p>${e(n.body)}</p></div>`).join('') || '<p class="small muted">Няма бележки.</p>'}</div>
     <div class="inline" style="margin-top:10px"><textarea class="field" id="nt-${o.id}" rows="1" autocomplete="off"></textarea><button class="btn" data-act="note-add" data-id="${o.id}">Добави</button></div>
-    <div class="actions">
+    <div class="actions three">
       ${o.packed_at || o.waybill_at || (!o.photo_req && itemsOf(o).some(it => it.photo_at)) ? '' : `<button class="btn ghost" data-act="photo-req" data-id="${o.id}">${o.photo_req ? 'Махни заявката за снимане' : '📷 Заяви за снимане'}</button>`}
+      ${o.waybill_at ? '' : `<button class="btn ghost" data-act="chg-open" data-id="${o.id}">✎ Промяна</button>`}
       <button class="btn ghost" data-act="more" data-id="${o.id}">Още</button>
     </div>
     <p class="small muted" style="margin-top:10px">Въведена от ${e(nameOf(o.created_by) || '—')} на ${e(day(o.created_at))}</p>
@@ -2917,7 +3049,7 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
-  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
+  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && !a.startsWith('chg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
   if (a !== 'delete' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del' && a !== 'fin-debt-del') UI.armed = null;
   const undo = !!b.dataset.undo;
   if (undo) { clearTimeout(toastTimer); $('#toast').innerHTML = ''; }
@@ -2998,7 +3130,8 @@ document.addEventListener('click', async ev => {
       if (UI.armed !== 'item:' + IE.itemId) { UI.armed = 'item:' + IE.itemId; return renderPop(); }
       UI.armed = null; UI.itemEdit = null;
       toast('Продуктът е махнат');
-      return act(() => api.remove('items', IE.itemId));
+      const gone = itemsOf(o).find(x => x.id === IE.itemId), mark = gone ? chgPatch(o, [`Махнат: ${chgName(chgDraft(gone))}`], ['items']) : null;
+      return act(async () => { await api.remove('items', IE.itemId); if (mark) await api.update('orders', o.id, mark); });
     }
     case 'copy': {
       if (!v) return;
@@ -3010,7 +3143,7 @@ document.addEventListener('click', async ev => {
       return setTimeout(() => { const f = $(`#ph-${id}`); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 30);
     case 'phone-done': {
       const f = $(`#ph-${id}`); UI.editPhone = null;
-      return act(() => api.update('orders', id, { phone: f ? f.value.trim() : '' }));
+      const ph = f ? f.value.trim() : ''; return act(() => api.update('orders', id, { phone: ph, ...fieldChg(id, 'phone', ph) }));
     }
     case 'lv-year': UI.leaveYear = Number(v); return render();
     case 'lv-person': UI.leavePerson = id; return renderPop();
@@ -3103,6 +3236,19 @@ document.addEventListener('click', async ev => {
       f.value = '';
       return act(() => api.insert('order_notes', { order_id: id, body }));
     }
+    case 'chg-open': UI.itemEdit = null; return openChg(id);
+    case 'chg-none': return;
+    case 'chg-x': UI.chg = null; return closeAsk();
+    case 'chg-view': if (b.dataset.i != null) UI.chg.at = Number(b.dataset.i); UI.chg.view = v; UI.chg.err = ''; chgRender(); { const f = $('#ask.top .field'); if (f) f.focus(); } return;
+    case 'chg-set': { const C = UI.chg, d = C.items[C.at]; d[b.dataset.k] = v;
+      if (b.dataset.k === 'typeId') { const t = typeOf(v); d.name = t.name; if (!t.sizes.includes(d.size)) d.size = ''; if (!t.colors.includes(d.color)) d.color = ''; }
+      C.view = ''; return chgRender(); }
+    case 'chg-dpick': { const C = UI.chg, d = C.items[C.at]; d.design = v; d.custom = false; C.view = ''; return chgRender(); }
+    case 'chg-own': { const C = UI.chg, d = C.items[C.at], f = $('#chg-dq'); d.design = f ? f.value.trim() : ''; d.custom = true; C.view = ''; return chgRender(); }
+    case 'chg-add': { const C = UI.chg, t = typeOf(v); C.items.push(Object.assign(blankItem(), { typeId: t.id, name: t.name, color: t.colors.length === 1 ? t.colors[0] : '' })); C.view = ''; C.y = 1e6; C.shown = 'add'; return chgRender(); }
+    case 'chg-del': { const C = UI.chg, i = Number(b.dataset.i), d = C.items[i]; if (d.id) d.removed = !d.removed; else C.items.splice(i, 1); C.err = ''; return chgRender(); }
+    case 'chg-qty': { const d = UI.chg.items[Number(b.dataset.i)]; d.qty = Math.max(1, d.qty + Number(v)); return chgRender(); }
+    case 'chg-save': return saveChg();
     case 'pw': return isAdmin() ? pwBox() : null;
     case 'pw-who': return isAdmin() ? pwBox(id) : null;
     case 'pw-save': return pwSave(id);
@@ -3312,7 +3458,7 @@ document.addEventListener('click', async ev => {
 document.addEventListener('touchmove', ev => { if (ev.target.classList && ev.target.classList.contains('pop')) ev.preventDefault(); }, { passive: false });
 document.addEventListener('keydown', ev => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.card[data-act=open]')) { ev.preventDefault(); UI.open = ev.target.dataset.id; renderPop(); }
-  if (ev.key === 'Escape' && $('#ask')) return closeAsk();
+  if (ev.key === 'Escape' && $('#ask')) { UI.chg = null; return closeAsk(); }
   if (ev.key === 'Escape' && (UI.finEdit || UI.finCosts || UI.finDebt || UI.finCash || UI.reqEdit || UI.stockEdit || UI.retEdit || UI.matEdit)) {   // the small windows of the stock and the finances
     if (UI.finEdit || UI.finCosts || UI.finDebt || UI.finCash) { UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; } else if (UI.reqEdit) UI.reqEdit = null; else if (UI.stockEdit) UI.stockEdit = null; else if (UI.retEdit) UI.retEdit = null; else UI.matEdit = null;
     return renderPop(); }
@@ -3323,6 +3469,11 @@ document.addEventListener('keydown', ev => {
   else if (ev.key === 'Escape' && (UI.open || UI.fopen)) { UI.open = null; UI.fopen = false; renderPop(); }
 });
 document.addEventListener('input', ev => {
+  if (UI.chg && ev.target.closest('#ask')) { const C = UI.chg, t = ev.target, d = C.items[C.at];
+    if (t.dataset.chg === 'price') { C.items[Number(t.dataset.i)].price = t.value; const x = $('#chg-sum'); if (x) x.innerHTML = chgSumHtml(); }
+    else if (t.id === 'chg-dq') setDList('chg', designList('chg', d.typeId, t.value));
+    else if (t.id === 'chg-note') d.note = t.value; else if (t.id === 'chg-address') C.address = t.value; else if (t.id === 'chg-phone') C.phone = t.value;
+    return; }
   if (UI.reqEdit) {
     if (ev.target.id === 'rq-name') { UI.reqEdit.name = ev.target.value; return; }
     if (ev.target.id === 'rq-note') { UI.reqEdit.note = ev.target.value; return; }
@@ -3402,8 +3553,8 @@ document.addEventListener('change', ev => {
   if (t.dataset.field === 'price') { const v = parsePrice(t.value); t.value = priceInput(v); return act(() => api.update('orders', t.dataset.id, { price: v })); }
   // the tracking number is saved quietly, so a tap on "Изпрати" right after typing is not lost to a redraw
   if (t.dataset.field === 'tracking') { const o = findOrder(t.dataset.id), v = t.value.trim(); if (o) o.tracking = v; api.update('orders', t.dataset.id, { tracking: v }).catch(() => {}); return; }
-  if (t.dataset.field === 'phone') { UI.editPhone = null; return act(() => api.update('orders', t.dataset.id, { phone: t.value.trim() })); }
-  if (t.dataset.field) return act(() => api.update('orders', t.dataset.id, { [t.dataset.field]: t.value.trim() }));
+  if (t.dataset.field === 'phone') { UI.editPhone = null; const ph = t.value.trim(); return act(() => api.update('orders', t.dataset.id, { phone: ph, ...fieldChg(t.dataset.id, 'phone', ph) })); }
+  if (t.dataset.field) return act(() => api.update('orders', t.dataset.id, { [t.dataset.field]: t.value.trim(), ...fieldChg(t.dataset.id, t.dataset.field, t.value.trim()) }));
   if (t.dataset.type) {
     const list = [...new Set(t.value.split(',').map(s => s.trim()).filter(Boolean))];
     return act(() => api.update('product_types', t.dataset.type, { [t.dataset.list]: list }), { config: true });

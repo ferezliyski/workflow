@@ -134,3 +134,7 @@ Nothing in the finance sums comes from `orders`; they are shown there only for c
 ## Reminder for a waiting parcel
 
 `orders.pick_msg_at` (timestamptz, 16.12.2026): when somebody marked (the clock button) that the customer was written to about a parcel that waits at the courier's office. Counts only when later than `shipment.since`.
+
+## Changes made in the app
+
+`orders.changes` (jsonb list, 16.12.2026): `[{at, by, t: [lines], f: [items|address|phone|recipient]}]`, written by the app. `meivi_event` (`order.updated`) keeps every field named in `f`. `orders.shop_sum`: the products' sum as the shop last sent it, kept from the first change of the products, so a later change in the shop is noticed.
