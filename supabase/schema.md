@@ -130,3 +130,7 @@ Nothing in the finance sums comes from `orders`; they are shown there only for c
 ## Passwords
 
 `public.admin_set_password(p_user, p_pass)` (14.12.2026, security definer, callable by signed-in users, refuses anyone who is not the admin): sets a new password for a team member (6 to 72 characters) and deletes that member's sessions, so their devices ask for the new password. Used by "Смяна на парола" in the Profile.
+
+## Reminder for a waiting parcel
+
+`orders.pick_msg_at` (timestamptz, 16.12.2026): when somebody last tapped "Пиши във Viber" for a parcel that waits at the courier's office. Counts only when later than `shipment.since`.
