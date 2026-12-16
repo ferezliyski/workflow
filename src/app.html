@@ -1576,7 +1576,14 @@ function resultsHtml() {
 function updateResults() {
   const box = $('#olist');
   if (box && UI.searching && UI.q.trim()) box.innerHTML = resultsHtml();
-  else if (box && UI.searching) render();
+  else if (box && UI.searching) {
+    // an empty field shows the usual list again; only the list and the heading are replaced, never the field: redrawing it closes the phone's keyboard
+    const t = document.createElement('template'), x = ($('#pcar') || {}).scrollLeft || 0; t.innerHTML = viewOrders();
+    const l = t.content.querySelector('#olist'), h = t.content.querySelector('.top'), top = $('#app main > .top');
+    if (!l) return render();
+    box.innerHTML = l.innerHTML; if (h && top) top.innerHTML = h.innerHTML;
+    if (x && $('#pcar')) $('#pcar').scrollLeft = x;
+  }
 }
 
 function viewOrders() {
