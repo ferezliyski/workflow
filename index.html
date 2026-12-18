@@ -549,6 +549,7 @@ td.v{font-weight:800}
 .sheet-in{max-width:640px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top, 0px)) 14px calc(40px + env(safe-area-inset-bottom, 0px))}
 .sheet-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .sheet-top h2{font-size:19px;font-weight:800}
+.draft-b{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 .draft{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;display:flex;justify-content:space-between;gap:10px;align-items:center}
 .editor{background:var(--surface);border:1.5px solid var(--ink);border-radius:12px;padding:4px 12px 14px;margin-top:10px}
 .check{display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:600}
@@ -608,7 +609,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261216-2041';
+const VERSION = '20261218-1544';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -2844,7 +2845,7 @@ function editorHtml() {
     ${body}
     ${it.typeId ? `<div class="qp"><div><span class="lbl">Брой</span><div class="qty"><button type="button" data-act="f-qty" data-v="-1" aria-label="По-малко">−</button><b>${it.qty}</b><button type="button" data-act="f-qty" data-v="1" aria-label="Повече">+</button></div></div><div class="qp-p"><label class="lbl" for="f-iprice">Цена за брой, €</label><input class="field" id="f-iprice" inputmode="decimal" value="${e(it.price)}" autocomplete="off"></div></div>
       <label class="lbl" for="f-inote">Бележка за продукта</label><input class="field" id="f-inote" value="${e(it.note)}" autocomplete="off">
-      <button type="button" class="btn wide" data-act="f-add" style="margin-top:14px">Добави към поръчката</button>
+      <button type="button" class="btn wide" data-act="f-add" style="margin-top:14px">${F.editAt != null ? 'Готово' : 'Добави към поръчката'}</button>
       <button type="button" class="btn ghost wide" data-act="f-icancel" style="margin-top:8px">Откажи</button>` : ''}
   </div>`;
 }
@@ -2871,8 +2872,7 @@ function renderForm() {
     <span class="lbl">Канал</span>${pick('f-channel', 'channel', F.channel)}
     ${accKind(F.brand, F.channel) ? `<span class="lbl">${e(F.channel)} акаунт</span>${pick('f-account', accKind(F.brand, F.channel), F.account)}` : F.channel === 'Друго' ? `<label class="lbl" for="f-from">Откъде</label><input class="field" id="f-from" value="${e(F.account)}" autocomplete="off">` : ''}
     <span class="lbl">Продукти</span>
-    ${F.items.map((it, i) => `<div class="draft"><span>${itemLabelHtml(it)}${parsePrice(it.price) != null ? ' · ' + e(money(parsePrice(it.price) * it.qty)) : ''}<br><span class="small muted">${e(draftStages(it).map(s => s.name).join(' → ') || 'без етапи')}</span></span><button class="link" data-act="f-rm" data-v="${i}">Махни</button></div>`).join('')}
-    ${editorHtml()}
+    ${(() => { const rows = F.items.map((it, i) => `<div class="draft"><span>${itemLabelHtml(it)}${parsePrice(it.price) != null ? ' · ' + e(money(parsePrice(it.price) * it.qty)) : ''}<br><span class="small muted">${e(draftStages(it).map(s => s.name).join(' → ') || 'без етапи')}</span></span><span class="draft-b"><button class="link" data-act="f-edit" data-v="${i}">Промени</button><button class="link" data-act="f-rm" data-v="${i}">Махни</button></span></div>`); rows.splice(F.editAt == null ? rows.length : F.editAt, 0, editorHtml()); return rows.join(''); })()}
     ${F.swap ? `<span class="lbl">Плащане</span><div class="chips">${SWAP_PAY.map(([v, l]) => `<button type="button" class="chip" data-act="f-swap-pay" data-v="${v}" aria-pressed="${F.swap.pay === v}">${l}</button>`).join('')}</div>` : ''}
     <p class="cod" id="f-total">${e(formTotal())}</p>
     <label class="check"><input type="checkbox" id="f-urgent" ${F.urgent ? 'checked' : ''}>Спешна поръчка</label>
@@ -2891,6 +2891,8 @@ function formTotal() {
   if (F.swap && F.swap.pay && F.swap.pay !== 'cod') return 'Наложен платеж: ' + money(0);
   return all.length ? 'Наложен платеж: ' + money(all.reduce((a, it) => a + parsePrice(it.price) * it.qty, 0)) : '';
 }
+// a product already in the list is changed in its own place: it is taken out into the editor, "Откажи" puts it back as it was
+function dropEdit() { if (F.editAt != null) F.items.splice(F.editAt, 0, F.orig); F.editAt = null; F.orig = null; F.edit = blankItem(); }
 function addDraft() {
   const it = F.edit, t = typeOf(it.typeId);
   if (!it.typeId) return 'Избери продукт.';
@@ -2900,7 +2902,7 @@ function addDraft() {
     if (!it.name.trim()) return 'Напиши име на продукта.';
     it.stages.sort((a, b) => a.sort - b.sort);
   } else it.name = t.name;
-  F.items.push(it);
+  if (F.editAt != null) { F.items.splice(F.editAt, 0, it); F.editAt = null; F.orig = null; } else F.items.push(it);
   F.edit = blankItem();
   return '';
 }
@@ -3558,7 +3560,8 @@ document.addEventListener('click', async ev => {
     case 'swap': { const o = findOrder(id); closeAsk(); if (!o) return; UI.open = null; renderPop(); return openSwap(o); }
     case 'swap-list': UI.swapList = !!v; if (v) { UI.noSize = false; UI.photoList = false; UI.heldList = false; } render(); return window.scrollTo(0, 0);
     case 'f-account': F.account = v; return renderForm();
-    case 'f-icancel': F.edit = blankItem(); F.err = ''; return renderForm();
+    case 'f-icancel': dropEdit(); F.err = ''; return renderForm();
+    case 'f-edit': { dropEdit(); const i = Number(v), it = F.items[i]; F.orig = it; F.edit = { ...it, stages: it.stages.map(x => ({ ...x })) }; F.items.splice(i, 1); F.editAt = i; F.err = ''; return renderForm(); }
     case 'f-dpick': F.edit.design = v; F.edit.dq = v; setDList('f', ''); return renderForm();
     case 'f-size': F.edit.size = v; return renderForm();
     case 'f-color': F.edit.color = v; return renderForm();
@@ -3576,7 +3579,7 @@ document.addEventListener('click', async ev => {
     }
     case 'f-stage-x': F.edit.stages = F.edit.stages.filter(s => !(s.key === 'custom' && s.name === v)); return renderForm();
     case 'f-add': F.err = addDraft(); return renderForm();
-    case 'f-rm': F.items.splice(Number(v), 1); return renderForm();
+    case 'f-rm': F.items.splice(Number(v), 1); if (F.editAt != null && Number(v) < F.editAt) F.editAt--; return renderForm();
     case 'f-save': return saveOrder();
   }
 });
