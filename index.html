@@ -650,7 +650,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261218-1902';
+const VERSION = '20261218-1904';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -2797,18 +2797,19 @@ function payCalHtml() {
     <div class="pay-cal pay-pick">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'].map(x => `<em>${x}</em>`).join('')}${'<i></i>'.repeat((new Date(y, m - 1, 1).getDay() + 6) % 7)}${cells}</div>
     <button class="btn ghost wide" data-act="ask-x" data-x="1" style="margin-top:12px">Затвори</button>`;
 }
+// written for the whole team (the members will see this window too, once their view is opened): no "ти" to the owner
 // the rules in plain words, with the numbers that are set now (they come from the database)
 function payRulesHtml() {
   const S = UI.pay.S, n = v => String(Math.round(v * 100) / 100).replace('.', ','), big = v => Math.round(v).toLocaleString('bg-BG').replace(/\u00a0/g, ' ');
   const pct = S.from > 0 ? `Под ${big(S.from)} € взети пари за месеца няма процент. От ${big(S.from)} € фондът е ${n(S.pct)}% от взетите пари${S.from2 > 0 ? `, а от ${big(S.from2)} € става ${n(S.pct2)}% от цялата сума` : ''}.` : 'Няма зададен процент.';
   const li = [
-    ['Звезди', `Всеки ден даваш на всеки от 1 до 5 звезди. 1 звезда = ${n(S.star)} €, най-много ${n(S.star * 5)} € на ден.`],
-    ['Ден без оценка', `Работен ден, в който не си дал оценка, се брои за ${n(S.std)} звезди.`],
-    ['Почивни дни', 'Събота, неделя, празник, отпуск и болничен взимат средната оценка от отработените дни. Броят се за отработени само ако им дадеш оценка.'],
+    ['Звезди', `Всеки получава оценка за деня от 1 до 5 звезди. 1 звезда = ${n(S.star)} €, най-много ${n(S.star * 5)} € на ден.`],
+    ['Ден без оценка', `Работен ден без оценка се брои за ${n(S.std)} звезди. Това е стандартният ден.`],
+    ['Почивни дни', 'Събота, неделя, празник, отпуск и болничен взимат средната оценка от отработените дни. Ако в такъв ден се работи и има оценка, той се брои за отработен.'],
     ['Месецът от звезди', `30 × средната оценка × ${n(S.star)} €. При средна ${n(S.std)} това са ${n(30 * S.std * S.star)} €, при средна 5 са ${n(150 * S.star)} €.`],
-    ['Голяма звезда', `${n(S.big)} € отгоре за всяка. Не влиза в средната.`],
-    ['Процент', `${pct} Фондът се дели между хората според дяловете им.`],
-    ['Взети пари', 'Приходите, които си написал във „Финанси“ за месеца, без взетите заеми.'],
+    ['Голяма звезда', `За нещо специално. ${n(S.big)} € отгоре за всяка. Не влиза в средната.`],
+    ['Процент', `${pct} Фондът се дели между екипа според дяловете.`],
+    ['Взети пари', 'Парите, които реално са влезли във фирмата през месеца от поръчки.'],
     ['Под 10 отработени дни', 'За всеки отработен ден по една десета от звездите и от процента. Твърдата заплата не се променя.'],
     ['Заплата', 'Твърда + звезди + големи звезди + процент.']];
   return `<h3 class="pay-rh">Правила</h3><div class="pay-rules">${li.map(([t, x]) => `<p><b>${t}</b>${e(x)}</p>`).join('')}</div><button class="btn ghost wide" data-act="ask-x" data-x="1" style="margin-top:12px">Затвори</button>`;
