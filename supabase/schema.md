@@ -151,3 +151,10 @@ Edge Function `meivi-cancel` (`verify_jwt` off, the order is read and marked wit
 ## Couples sets (16.12.2026)
 
 `designs.parts` (text[]): the two prints of a set when they differ, worded as in the shop's orders; empty = one print for both garments. `private.meivi_add_items` fills it from the first order of a new set.
+
+## Pay ratings (18.12.2026, admin only)
+
+- `pay_people` (`user_id` pk, `base`, `share`): fixed pay and share of the percent fund per member.
+- `pay_days` (`user_id`, `day` pk; `stars` 1–5 or null, `big`): the owner's rating of a day and the big star.
+- The rules' numbers are rows of `finance_settings` with keys `pay_star`, `pay_std`, `pay_big`, `pay_from`, `pay_pct`, `pay_from2`, `pay_pct2`.
+- RLS: one policy per table, `private.is_admin()` for everything. Members cannot read them. No realtime.

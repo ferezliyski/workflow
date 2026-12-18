@@ -399,6 +399,35 @@ table.cmp td.down{color:var(--accent);font-weight:800}
 .fin-split .st-row:last-child{border-bottom:0}
 .fin-split .st-s.neg{color:var(--accent)}
 .fin-sub{margin:14px 0 0;font-size:12px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
+.pay-row{display:flex;align-items:center;gap:6px;padding:8px 10px 8px 14px;border-top:1px solid var(--line)}
+.group h2 + .pay-row{border-top:0}
+.pay-row > b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px}
+.pay-s{display:flex;flex:none}
+.pay-s button{appearance:none;width:30px;height:40px;padding:0;border:0;background:none;font-size:23px;line-height:1;color:var(--line);cursor:pointer;touch-action:manipulation}
+.pay-s button.std{color:var(--soft);opacity:.55}
+.pay-s button.on{color:var(--ink)}
+.pay-big{appearance:none;flex:none;width:36px;height:36px;margin-left:4px;padding:0;border-radius:50%;border:1.5px dashed var(--line);background:none;color:var(--soft);font-size:17px;line-height:1;cursor:pointer;touch-action:manipulation}
+.pay-big.on{border:1.5px solid #D9A400;background:#F4C430;color:#3A2C00}
+.pay-p{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pay-p small{font-size:12px;color:var(--soft)}
+.person b.pay-t{flex:none;font-size:15px;font-variant-numeric:tabular-nums}
+.pay-d{padding:2px 14px 12px}
+.pay-d div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13.5px;color:var(--soft)}
+.pay-d div b{color:var(--ink);font-variant-numeric:tabular-nums}
+.pay-cal{display:grid !important;grid-template-columns:repeat(7,1fr);gap:4px;padding-top:8px !important}
+.pay-cal button,.pay-cal span{appearance:none;display:flex;flex-direction:column;align-items:center;justify-content:center;height:38px;padding:0;border-radius:8px;border:1px solid var(--line);background:none;color:var(--soft);font:inherit;font-size:10.5px;line-height:1.15}
+.pay-cal span{border-style:dashed;opacity:.5}
+.pay-cal button b{font-size:13px;color:var(--soft)}
+.pay-cal button.r b{color:var(--ink)}
+.pay-cal button.lo{border-color:var(--accent)}.pay-cal button.lo b{color:var(--accent)}
+.pay-cal button.hi{border-color:#2E8B57}.pay-cal button.hi b{color:#2E8B57}
+.pay-cal button.cur{background:var(--tint)}
+.pay-sum{display:flex;justify-content:space-between;gap:10px;padding:11px 14px;border-top:1px solid var(--line);font-size:13.5px;color:var(--soft)}
+.pay-sum b{color:var(--ink);font-variant-numeric:tabular-nums}
+.pay-set{display:grid;grid-template-columns:1fr 92px;gap:8px 10px;align-items:center;margin-top:12px;font-size:13.5px}
+.pay-set.two{grid-template-columns:1fr 78px 62px}
+.pay-set input{min-width:0;width:100%;height:38px;padding:0 8px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;text-align:right}
+.pay-set i{font-style:normal;font-size:11.5px;font-weight:700;color:var(--soft);text-align:right}
 .fin-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .fin-nav b{font-size:16px}
 .fin-nav .fbtn{min-width:46px;font-size:18px}
@@ -609,7 +638,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261218-1544';
+const VERSION = '20261218-1851';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -698,6 +727,16 @@ function realApi() {
       return { allowances: ok(allowances), leaves: ok(leaves), holidays: ok(holidays), settings: ok(settings) };
     },
     async upsert(table, row) { ok(await sb.from(table).upsert(row)); },
+    // the owner's ratings page (admin-only tables): one month at a time
+    async loadPay(from, to) {
+      const [pp, pd, se, inc, lv, ho, st] = await Promise.all([
+        sb.from('pay_people').select('*'), sb.from('pay_days').select('*').gte('day', from).lte('day', to),
+        sb.from('finance_settings').select('*').like('key', 'pay_%'),
+        sb.from('expenses').select('amount,category,spent_on').in('category', FIN_IN).gte('spent_on', from).lte('spent_on', to),
+        sb.from('leaves').select('*').eq('status', 'approved').lte('start_date', to).gte('end_date', from),
+        sb.from('holidays').select('*'), sb.from('app_settings').select('*')]);
+      return { people: ok(pp), days: ok(pd), settings: ok(se), income: ok(inc), leaves: ok(lv), holidays: ok(ho), app: ok(st) };
+    },
     async removeBy(table, col, val) { ok(await sb.from(table).delete().eq(col, val)); },
     async loadAll() {
       return ok(await sb.from('orders').select('*, items(*, item_stages(*))').order('created_at'));
@@ -2694,6 +2733,102 @@ function tasksOf(uid) {
   return { open: mine.filter(openTask), done: mine.filter(t => !openTask(t)) };
 }
 
+// ---- "Оценки": the owner's daily stars for the team and what they make of the month's pay. Admin only, in the database too
+// (pay_people, pay_days, the pay_* keys of finance_settings). Every number of the rules lives in the database, none here.
+const PAY_DAYS = ['неделя', 'понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота'];
+const payNum = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+async function loadPay() {
+  const day = UI.payDay || isoDay(new Date()), key = day.slice(0, 7), [y, m] = key.split('-').map(Number);
+  try {
+    const r = await api.loadPay(`${key}-01`, `${key}-${pad2(new Date(y, m, 0).getDate())}`);
+    const S = Object.fromEntries(r.settings.map(x => [x.key, x.value]));
+    UI.pay = { key, people: r.people.map(p => ({ user_id: p.user_id, base: Number(p.base) || 0, share: Number(p.share) || 0 })),
+      days: Object.fromEntries(r.days.map(d => [`${d.user_id}|${d.day}`, { stars: d.stars || null, big: d.big || 0 }])),
+      S: { star: payNum(S.pay_star, 0), std: payNum(S.pay_std, 3), big: payNum(S.pay_big, 0), from: payNum(S.pay_from, 0), pct: payNum(S.pay_pct, 0), from2: payNum(S.pay_from2, 0), pct2: payNum(S.pay_pct2, 0) },
+      income: r.income.filter(x => x.category !== 'Взет заем').reduce((t, x) => t + Number(x.amount), 0),
+      leaves: r.leaves, hol: new Set(r.holidays.map(h => h.day)), ww: Number((r.app.find(x => x.key === 'workweek') || {}).value || 5) };
+  } catch (x) { UI.pay = { key, err: 'Не успях да заредя. Провери интернета.' }; }
+  if (UI.tab === 'pay') render();
+}
+// the month of one person. A working day without a rating counts as the standard one; a weekend, a holiday or a leave day
+// counts only when it was rated. Days off take the average of the worked days: 30 × average × the price of a star.
+// Under 10 worked days: a tenth of the stars and of the percent for every worked day.
+function payCalc() {
+  const P = UI.pay, S = P.S, [y, m] = P.key.split('-').map(Number), n = new Date(y, m, 0).getDate(), today = isoDay(new Date());
+  const rate = S.from2 > 0 && P.income >= S.from2 ? S.pct2 : S.from > 0 && P.income >= S.from ? S.pct : 0, fund = P.income * rate / 100;
+  const team = D.members.filter(mb => !mb.is_admin).sort((a, b) => a.name.localeCompare(b.name)).map(mb => ({ ...(P.people.find(p => p.user_id === mb.user_id) || { base: 0, share: 0 }), user_id: mb.user_id, name: mb.name }));
+  const shares = team.reduce((t, p) => t + p.share, 0);
+  const rows = team.map(p => {
+    let sum = 0, worked = 0, plan = 0, big = 0; const cal = [];
+    for (let d = 1; d <= n; d++) {
+      const day = `${P.key}-${pad2(d)}`, r = P.days[`${p.user_id}|${day}`], w = new Date(y, m - 1, d).getDay();
+      const off = P.leaves.some(l => l.user_id === p.user_id && l.start_date <= day && l.end_date >= day);
+      const wd = (P.ww === 6 ? w !== 0 : w >= 1 && w <= 5) && !P.hol.has(day) && !off;
+      big += (r && r.big) || 0;
+      if (day > today) { if (wd) plan++; cal.push({ d, day, future: true }); continue; }
+      const s = r && r.stars ? r.stars : wd ? S.std : null;
+      if (s != null) { sum += s; worked++; }
+      cal.push({ d, day, s, rated: !!(r && r.stars), big: (r && r.big) || 0 });
+    }
+    const avg = worked ? sum / worked : plan ? S.std : 0, part = Math.min(1, (worked + plan) / 10);
+    const stars = 30 * avg * S.star * part, bigSum = big * S.big, pct = shares ? fund * p.share / shares * part : 0;
+    return { ...p, avg, worked, big, cal, stars, bigSum, pct, total: p.base + stars + bigSum + pct };
+  });
+  return { rows, rate, fund, total: rows.reduce((t, r) => t + r.total, 0) };
+}
+const payFix = n => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
+function viewPay() {
+  const today = isoDay(new Date()), day = UI.payDay || today, P = UI.pay, dt = parseDay(day);
+  const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button><div class="top"><h1>Оценки</h1></div>
+    <div class="fin-nav"><button class="fbtn" data-act="pay-day" data-v="-1">‹</button><b>${PAY_DAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}${day === today ? ' · днес' : ''}</b><button class="fbtn" data-act="pay-day" data-v="1" ${day >= today ? 'disabled' : ''}>›</button></div>`;
+  if (!P || P.key !== day.slice(0, 7)) return head + '<p class="empty">Зареждам…</p>';
+  if (P.err) return head + `<p class="empty">${e(P.err)}</p><button class="btn wide" data-act="tab" data-v="pay">Опитай пак</button>`;
+  const C = payCalc(), S = P.S;
+  const dayRows = C.rows.map(p => {
+    const r = P.days[`${p.user_id}|${day}`] || {}, c = p.cal.find(x => x.day === day) || {}, shown = r.stars || (c.s != null ? c.s : 0);
+    const stars = [1, 2, 3, 4, 5].map(i => `<button class="${i <= shown ? (r.stars ? 'on' : 'std') : ''}" data-act="pay-star" data-id="${p.user_id}" data-v="${i}" aria-label="${i}">${i <= shown ? '★' : '☆'}</button>`).join('');
+    return `<div class="pay-row"><b>${e(p.name)}</b><span class="pay-s">${stars}</span><button class="pay-big ${r.big ? 'on' : ''}" data-act="pay-big" data-id="${p.user_id}" aria-label="Голяма звезда">★</button></div>`;
+  }).join('');
+  const monthRows = C.rows.map(p => {
+    const open = UI.payOpen === p.user_id;
+    const cal = open ? `<div class="pay-d"><div><span>Твърда</span><b>${e(eur(p.base))}</b></div><div><span>Звезди</span><b>${e(eur(p.stars))}</b></div>
+      ${p.big ? `<div><span>Големи звезди · ${p.big}</span><b>${e(eur(p.bigSum))}</b></div>` : ''}<div><span>Процент</span><b>${e(eur(p.pct))}</b></div>
+      <div class="pay-cal">${'<i></i>'.repeat((new Date(dt.getFullYear(), dt.getMonth(), 1).getDay() + 6) % 7)}${p.cal.map(c => c.future ? `<span>${c.d}</span>` : `<button class="${c.rated ? 'r' : ''} ${c.rated && c.s < S.std ? 'lo' : ''} ${c.rated && c.s > S.std ? 'hi' : ''} ${c.day === day ? 'cur' : ''}" data-act="pay-go" data-v="${c.day}">${c.d}<b>${c.s == null ? '·' : c.s}${c.big ? '★' : ''}</b></button>`).join('')}</div></div>` : '';
+    return `<button class="person" data-act="pay-open" data-id="${p.user_id}" aria-expanded="${open}"><span class="pay-p"><b>${e(p.name)}</b><small>средно ${payFix(p.avg)} · ${p.worked} ${p.worked === 1 ? 'ден' : 'дни'}</small></span><b class="pay-t">${e(eur(p.total))}</b></button>${cal}`;
+  }).join('');
+  const acc = UI.payAcc, inp = (k, v) => `<input inputmode="decimal" autocomplete="off" data-pay="${k}" value="${e(String(v).replace('.', ','))}">`;
+  const setHtml = !acc ? '' : `<div class="pay-set two"><span></span><i>Твърда €</i><i>Дял</i>${C.rows.map(p => `<span>${e(p.name)}</span>${inp('base|' + p.user_id, p.base)}${inp('share|' + p.user_id, p.share)}`).join('')}</div>
+    <div class="pay-set"><span>1 звезда (€)</span>${inp('pay_star', S.star)}<span>Ден без оценка</span>${inp('pay_std', S.std)}<span>Голяма звезда (€)</span>${inp('pay_big', S.big)}
+    <span>Процент от (€)</span>${inp('pay_from', S.from)}<span>Процент (%)</span>${inp('pay_pct', S.pct)}<span>По-висок от (€)</span>${inp('pay_from2', S.from2)}<span>По-висок (%)</span>${inp('pay_pct2', S.pct2)}</div>`;
+  return head + `<section class="group"><h2>Екип (${C.rows.length})</h2>${dayRows}</section>
+    <section class="group"><h2>${FIN_MONTHS[dt.getMonth()]} ${dt.getFullYear()}</h2>${monthRows}
+      <div class="pay-sum"><span>Взети пари</span><b>${e(eur(P.income))}</b></div>
+      <div class="pay-sum"><span>Фонд · ${String(C.rate).replace('.', ',')}%</span><b>${e(eur(C.fund))}</b></div>
+      <div class="pay-sum"><span>Общо заплати</span><b>${e(eur(C.total))}</b></div></section>
+    <section class="block st"><h2><button class="acc" data-act="pay-acc" aria-expanded="${!!acc}"><span>Настройки</span><i>${acc ? '−' : '+'}</i></button></h2>${setHtml}</section>`;
+}
+async function paySet(uid, patch) {
+  const P = UI.pay, day = UI.payDay || isoDay(new Date()), k = `${uid}|${day}`, was = P.days[k], now = { stars: null, big: 0, ...(was || {}), ...patch };
+  P.days[k] = now; render();
+  try { await api.upsert('pay_days', { user_id: uid, day, stars: now.stars, big: now.big }); }
+  catch (x) { if (was) P.days[k] = was; else delete P.days[k]; toast('Не се записа. Провери интернета.'); if (UI.tab === 'pay') render(); }
+}
+async function paySave(el) {
+  const P = UI.pay, k = el.dataset.pay, v = numIn(el.value);
+  if (!P || P.err || !Number.isFinite(v) || v < 0) return render();
+  try {
+    if (k.includes('|')) {
+      const [f, uid] = k.split('|'), i = P.people.findIndex(p => p.user_id === uid), row = { ...(i >= 0 ? P.people[i] : { user_id: uid, base: 0, share: 1 }), [f]: v };
+      await api.upsert('pay_people', row); if (i >= 0) P.people[i] = row; else P.people.push(row);
+    } else {
+      if (k === 'pay_std' && (v < 1 || v > 5)) return render();
+      await api.upsert('finance_settings', { key: k, value: String(v) }); P.S[k.slice(4)] = v;
+    }
+    toast('Записано');
+  } catch (x) { toast('Не се записа. Провери интернета.'); }
+  if (UI.tab === 'pay') render();
+}
+
 function viewProfile() {
   const admin = isAdmin();
   const settingsBtn = `${themeRow()}<button class="btn ghost wide" data-act="tab" data-v="settings" style="margin-top:6px">Настройки</button>`;
@@ -2711,6 +2846,7 @@ function viewProfile() {
       <section class="group"><h2>Екип</h2>${rows}</section>
       <div class="actions" style="margin-top:6px"><button class="btn dark" data-act="tab" data-v="stats" style="flex:1">Статистика</button><button class="btn dark" data-act="tab" data-v="work" style="flex:1">Работа по хора</button></div>
       <div class="actions" style="margin-top:8px"><button class="btn dark" data-act="tab" data-v="finance" style="flex:1">Финанси</button><button class="btn dark" data-act="tab" data-v="leave" style="flex:1">Отпуски</button></div>
+      <button class="btn dark wide" data-act="tab" data-v="pay" style="margin-top:8px">Оценки</button>
       ${settingsBtn}<button class="btn ghost wide" data-act="pw" style="margin-top:6px">Смяна на парола</button>`;
   }
   const uid = admin ? UI.person : me.id;
@@ -2784,12 +2920,12 @@ async function saveTask() {
 function render() {
   const app = $('#app');
   if (!me) { app.innerHTML = viewAuth(); UI.open = null; $('#pop').innerHTML = ''; lockPage(); return; }
-  if (['stats', 'work', 'leave', 'finance'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
-  const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, finance: viewFinance, work: viewWork, leave: viewLeave }[UI.tab]();
+  if (['stats', 'work', 'leave', 'finance', 'pay'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
+  const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, finance: viewFinance, pay: viewPay, work: viewWork, leave: viewLeave }[UI.tab]();
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
   const mine = myOpenCount(), asked = isAdmin() ? openRequests().filter(r => !r.ordered_at).length : 0;
   const carX = ($('#pcar') || {}).scrollLeft || 0;
-  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked || UI.store === 'materials' ? 'stock' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave', 'finance'].includes(UI.tab))}</div></nav>
+  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked || UI.store === 'materials' ? 'stock' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave', 'finance', 'pay'].includes(UI.tab))}</div></nav>
     <main class="wrap v-${UI.tab}">${view}</main>
     ${['orders', 'summary', 'done'].includes(UI.tab) ? '<button class="fab" data-act="new">+ Нова поръчка</button>' : ''}`;
   if (carX && $('#pcar')) $('#pcar').scrollLeft = carX;
@@ -3192,7 +3328,7 @@ document.addEventListener('click', async ev => {
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
       return act(() => api.remove('material_requests', id));
     case 'tab': UI.stockSort = false; UI.keep = null; if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
-      UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'stats' && isAdmin()) setTimeout(loadStats, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
+      UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); if (v === 'pay' && isAdmin()) setTimeout(loadPay, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'stats' && isAdmin()) setTimeout(loadStats, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
     case 'filter': UI.filter = v; UI.keep = null; UI.stageOpen = false; return render();
     case 'brand': UI.brand = v; return render();
@@ -3313,6 +3449,14 @@ document.addEventListener('click', async ev => {
     case 'fin-edit': { const x = UI.fin.expenses.find(r => r.id === id); if (!x) return;
       UI.finEdit = { id, kind: finIn(x) ? 'in' : x.category === FIN_OWN && !x.monthly ? 'own' : 'out', amount: priceInput(Number(x.amount)), category: x.category, debt: x.debt_id || null, date: x.spent_on, note: x.note || '', brand: x.brand || '', monthly: !!x.monthly, ended: x.ended_on || null, err: '' }; return renderPop(); }
     case 'fin-cash': UI.finCash = { val: '', err: '' }; return renderPop();
+    case 'pay-day': case 'pay-go': {
+      const t = isoDay(new Date()), cur = UI.payDay || t, d = parseDay(cur); d.setDate(d.getDate() + Number(v));
+      const nx = a === 'pay-go' ? v : isoDay(d); if (nx > t) return;
+      UI.payDay = nx; render(); if (!UI.pay || UI.pay.key !== nx.slice(0, 7)) loadPay(); return; }
+    case 'pay-star': { const k = `${id}|${UI.payDay || isoDay(new Date())}`, n = Number(v), was = UI.pay.days[k]; return paySet(id, { stars: was && was.stars === n ? null : n }); }
+    case 'pay-big': { const was = UI.pay.days[`${id}|${UI.payDay || isoDay(new Date())}`]; return paySet(id, { big: was && was.big ? 0 : 1 }); }
+    case 'pay-open': UI.payOpen = UI.payOpen === id ? null : id; return render();
+    case 'pay-acc': UI.payAcc = !UI.payAcc; return render();
     case 'fin-cash-save': return saveCash();
     case 'fin-pick-cat': UI.finEdit.category = v; return renderPop();
     case 'fin-pick-debt': UI.finEdit.debt = UI.finEdit.debt === v ? null : v; return renderPop();
@@ -3656,6 +3800,7 @@ document.addEventListener('input', ev => {
   else if (t.id === 'f-extra') F.edit.extra = t.value;
 });
 document.addEventListener('change', ev => {
+  if (ev.target.dataset && ev.target.dataset.pay) return paySave(ev.target);
   const t = ev.target;
   if (t.id === 'rt-custom' && UI.retEdit) { Object.assign(UI.retEdit, { custom: t.checked, design: '', dq: '' }); return renderPop(); }
   if (UI.leaveEdit && t.id === 'lv-user') { UI.leaveEdit.draft.user_id = t.value; return renderPop(); }
