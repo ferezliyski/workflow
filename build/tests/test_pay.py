@@ -41,6 +41,9 @@ with sync_playwright() as p:
         # the same star again takes the rating off; the day before; a future day cannot be opened
         page.locator('.pay-row').nth(0).locator('[data-act=pay-star][data-v="5"]').click(); page.wait_for_timeout(250); print('  rating taken off:', row(0), page.evaluate("__db.pay_days.find(d => d.user_id === 'u2').stars"))
         tap('[data-act=pay-day][data-v="-1"]'); page.wait_for_timeout(300); print('  day before:', page.locator('.fin-nav b').inner_text(), '| rows:', page.locator('.pay-row').count(), '| next disabled:', page.locator('[data-act=pay-day][data-v="1"]').is_disabled())
+        tap('[data-act=pay-rules]'); page.screenshot(path=SHOTS + f'pay-{width}-rules.png')
+        print('  rules:', page.locator('#ask .pay-rules p').count(), '|', page.locator('#ask .pay-rules p').nth(5).inner_text().replace('\n', ' '), '| fits:', page.evaluate("(b => b.getBoundingClientRect().bottom <= innerHeight && b.getBoundingClientRect().top >= 0)(document.querySelector('#ask .ask-box'))"))
+        tap('#ask [data-act=ask-x][data-x]'); print('  rules closed:', page.locator('#ask').count() == 0)
         # the calendar behind the date: the month before, a day of it, and no way into the future
         tap('[data-act=pay-cal]'); page.screenshot(path=SHOTS + f'pay-{width}-cal.png')
         print('  calendar:', page.locator('#ask .fin-nav b').inner_text(), '| days:', page.locator('#ask .pay-cal button').count(), '| future:', page.locator('#ask .pay-cal span').count(), '| next disabled:', page.locator('#ask [data-act=pay-mon][data-v="1"]').is_disabled())
