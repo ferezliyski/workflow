@@ -434,6 +434,7 @@ table.cmp td.down{color:var(--accent);font-weight:800}
 .pay-rules p{padding:8px 0;border-top:1px dashed var(--line);font-size:13.5px;line-height:1.4;color:var(--soft)}
 .pay-rules p:first-child{border-top:0}
 .pay-rules p b{display:block;color:var(--ink);font-size:14px}
+.pay-x input{flex:none;width:92px;height:38px;padding:0 8px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;text-align:right}
 .pay-sum{display:flex;justify-content:space-between;gap:10px;padding:11px 14px;border-top:1px solid var(--line);font-size:13.5px;color:var(--soft)}
 .pay-sum b{color:var(--ink);font-variant-numeric:tabular-nums}
 .pay-set{display:grid;grid-template-columns:1fr 92px;gap:8px 10px;align-items:center;margin-top:12px;font-size:13.5px}
@@ -2745,7 +2746,7 @@ async function loadPay() {
     const r = await api.loadPay(`${key}-01`, `${key}-${pad2(new Date(y, m, 0).getDate())}`);
     const S = Object.fromEntries(r.settings.map(x => [x.key, x.value]));
     UI.pay = { key, people: r.people.map(p => ({ user_id: p.user_id, base: Number(p.base) || 0, share: Number(p.share) || 0 })),
-      days: Object.fromEntries(r.days.map(d => [`${d.user_id}|${d.day}`, { stars: d.stars || null, big: d.big || 0 }])),
+      days: Object.fromEntries(r.days.map(d => [`${d.user_id}|${d.day}`, { stars: d.stars || null, big: d.big || 0, extra: Number(d.extra) || 0 }])),
       S: { star: payNum(S.pay_star, 0), std: payNum(S.pay_std, 3), big: payNum(S.pay_big, 0), from: payNum(S.pay_from, 0), pct: payNum(S.pay_pct, 0), from2: payNum(S.pay_from2, 0), pct2: payNum(S.pay_pct2, 0) },
       income: r.income.filter(x => x.category !== 'Взет заем').reduce((t, x) => t + Number(x.amount), 0),
       leaves: r.leaves, hol: new Set(r.holidays.map(h => h.day)), ww: Number((r.app.find(x => x.key === 'workweek') || {}).value || 5) };
@@ -2761,20 +2762,20 @@ function payCalc() {
   const team = D.members.filter(mb => !mb.is_admin).sort((a, b) => a.name.localeCompare(b.name)).map(mb => ({ ...(P.people.find(p => p.user_id === mb.user_id) || { base: 0, share: 0 }), user_id: mb.user_id, name: mb.name }));
   const shares = team.reduce((t, p) => t + p.share, 0);
   const rows = team.map(p => {
-    let sum = 0, worked = 0, plan = 0, big = 0; const cal = [];
+    let sum = 0, worked = 0, plan = 0, big = 0, extra = 0, extraN = 0; const cal = [];
     for (let d = 1; d <= n; d++) {
       const day = `${P.key}-${pad2(d)}`, r = P.days[`${p.user_id}|${day}`], w = new Date(y, m - 1, d).getDay();
       const off = P.leaves.some(l => l.user_id === p.user_id && l.start_date <= day && l.end_date >= day);
       const wd = (P.ww === 6 ? w !== 0 : w >= 1 && w <= 5) && !P.hol.has(day) && !off;
-      big += (r && r.big) || 0;
+      big += (r && r.big) || 0; if (r && r.extra) { extra += r.extra; extraN++; }
       if (day > today) { if (wd) plan++; cal.push({ d, day, future: true }); continue; }
       const s = r && r.stars ? r.stars : wd ? S.std : null;
       if (s != null) { sum += s; worked++; }
-      cal.push({ d, day, s, rated: !!(r && r.stars), big: (r && r.big) || 0 });
+      cal.push({ d, day, s, rated: !!(r && r.stars), big: (r && r.big) || 0, extra: (r && r.extra) || 0 });
     }
     const avg = worked ? sum / worked : plan ? S.std : 0, part = Math.min(1, (worked + plan) / 10);
     const stars = 30 * avg * S.star * part, bigSum = big * S.big, pct = shares ? fund * p.share / shares * part : 0;
-    return { ...p, avg, worked, big, cal, stars, bigSum, pct, total: p.base + stars + bigSum + pct };
+    return { ...p, avg, worked, big, cal, stars, bigSum, pct, extra, extraN, total: p.base + stars + bigSum + pct + extra };
   });
   return { rows, rate, fund, total: rows.reduce((t, r) => t + r.total, 0) };
 }
@@ -2798,10 +2799,11 @@ function payRulesHtml() {
     ['Почивни дни', 'Събота, неделя, празник, отпуск и болничен взимат средната оценка от отработените дни. Ако в такъв ден се работи и има оценка, той се брои за отработен.'],
     ['Месецът от звезди', `30 × средната оценка × ${n(S.star)} €. При средна ${n(S.std)} това са ${n(30 * S.std * S.star)} €, при средна 5 са ${n(150 * S.star)} €.`],
     ['Голяма звезда', `За нещо специално. ${n(S.big)} € отгоре за всяка. Не влиза в средната.`],
+    ['Извънреден ден', 'Работа в събота, неделя или на празник се плаща отделно, със сума за деня. Тя е отгоре на всичко останало.'],
     ['Процент', `${pct} Фондът се дели между екипа според дяловете.`],
     ['Взети пари', 'Парите, които реално са влезли във фирмата през месеца от поръчки.'],
     ['Под 10 отработени дни', 'За всеки отработен ден по една десета от звездите и от процента. Твърдата заплата не се променя.'],
-    ['Заплата', 'Твърда + звезди + големи звезди + процент.']];
+    ['Заплата', 'Твърда + звезди + големи звезди + извънредни дни + процент.']];
   return `<h3 class="pay-rh">Правила</h3><div class="pay-rules">${li.map(([t, x]) => `<p><b>${t}</b>${e(x)}</p>`).join('')}</div><button class="btn ghost wide" data-act="ask-x" data-x="1" style="margin-top:12px">Затвори</button>`;
 }
 const payFix = n => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
@@ -2817,18 +2819,21 @@ function viewPay() {
     const stars = [1, 2, 3, 4, 5].map(i => `<button class="${i <= shown ? (r.stars ? 'on' : 'std') : ''}" data-act="pay-star" data-id="${p.user_id}" data-v="${i}" aria-label="${i}">${i <= shown ? '★' : '☆'}</button>`).join('');
     return `<div class="pay-row"><b>${e(p.name)}</b><span class="pay-s">${stars}</span><button class="pay-big ${r.big ? 'on' : ''}" data-act="pay-big" data-id="${p.user_id}" aria-label="Голяма звезда">★</button></div>`;
   }).join('');
+  // a Saturday, a Sunday or a holiday: a sum for the day for whoever worked, typed by hand, on top of everything else
+  const w = dt.getDay(), free = !(P.ww === 6 ? w !== 0 : w >= 1 && w <= 5) || P.hol.has(day);
+  const extraRows = !free ? '' : `<section class="group"><h2>Извънреден ден (€)</h2>${C.rows.map(p => { const x = (P.days[`${p.user_id}|${day}`] || {}).extra || 0; return `<div class="pay-row pay-x"><b>${e(p.name)}</b><input inputmode="decimal" autocomplete="off" data-pay="extra|${p.user_id}" value="${x ? e(String(x).replace('.', ',')) : ''}"></div>`; }).join('')}</section>`;
   const monthRows = C.rows.map(p => {
     const open = UI.payOpen === p.user_id;
     const cal = open ? `<div class="pay-d"><div><span>Твърда</span><b>${e(eur(p.base))}</b></div><div><span>Звезди</span><b>${e(eur(p.stars))}</b></div>
-      ${p.big ? `<div><span>Големи звезди · ${p.big}</span><b>${e(eur(p.bigSum))}</b></div>` : ''}<div><span>Процент</span><b>${e(eur(p.pct))}</b></div>
-      <div class="pay-cal">${'<i></i>'.repeat((new Date(dt.getFullYear(), dt.getMonth(), 1).getDay() + 6) % 7)}${p.cal.map(c => c.future ? `<span>${c.d}</span>` : `<button class="${c.rated ? 'r' : ''} ${c.rated && c.s < S.std ? 'lo' : ''} ${c.rated && c.s > S.std ? 'hi' : ''} ${c.day === day ? 'cur' : ''}" data-act="pay-go" data-v="${c.day}">${c.d}<b>${c.s == null ? '·' : c.s}${c.big ? '★' : ''}</b></button>`).join('')}</div></div>` : '';
+      ${p.big ? `<div><span>Големи звезди · ${p.big}</span><b>${e(eur(p.bigSum))}</b></div>` : ''}${p.extraN ? `<div><span>Извънредни дни · ${p.extraN}</span><b>${e(eur(p.extra))}</b></div>` : ''}<div><span>Процент</span><b>${e(eur(p.pct))}</b></div>
+      <div class="pay-cal">${'<i></i>'.repeat((new Date(dt.getFullYear(), dt.getMonth(), 1).getDay() + 6) % 7)}${p.cal.map(c => c.future ? `<span>${c.d}</span>` : `<button class="${c.rated ? 'r' : ''} ${c.rated && c.s < S.std ? 'lo' : ''} ${c.rated && c.s > S.std ? 'hi' : ''} ${c.day === day ? 'cur' : ''}" data-act="pay-go" data-v="${c.day}">${c.d}<b>${c.s == null ? '·' : c.s}${c.big ? '★' : ''}${c.extra ? '+' : ''}</b></button>`).join('')}</div></div>` : '';
     return `<button class="person" data-act="pay-open" data-id="${p.user_id}" aria-expanded="${open}"><span class="pay-p"><b>${e(p.name)}</b><small>средно ${payFix(p.avg)} · ${p.worked} ${p.worked === 1 ? 'ден' : 'дни'}</small></span><b class="pay-t">${e(eur(p.total))}</b></button>${cal}`;
   }).join('');
   const acc = UI.payAcc, inp = (k, v) => `<input inputmode="decimal" autocomplete="off" data-pay="${k}" value="${e(String(v).replace('.', ','))}">`;
   const setHtml = !acc ? '' : `<div class="pay-set two"><span></span><i>Твърда €</i><i>Дял</i>${C.rows.map(p => `<span>${e(p.name)}</span>${inp('base|' + p.user_id, p.base)}${inp('share|' + p.user_id, p.share)}`).join('')}</div>
     <div class="pay-set"><span>1 звезда (€)</span>${inp('pay_star', S.star)}<span>Ден без оценка</span>${inp('pay_std', S.std)}<span>Голяма звезда (€)</span>${inp('pay_big', S.big)}
     <span>Процент от (€)</span>${inp('pay_from', S.from)}<span>Процент (%)</span>${inp('pay_pct', S.pct)}<span>По-висок от (€)</span>${inp('pay_from2', S.from2)}<span>По-висок (%)</span>${inp('pay_pct2', S.pct2)}</div>`;
-  return head + `<section class="group"><h2>Екип (${C.rows.length})</h2>${dayRows}</section>
+  return head + `<section class="group"><h2>Екип (${C.rows.length})</h2>${dayRows}</section>${extraRows}
     <section class="group"><h2>${FIN_MONTHS[dt.getMonth()]} ${dt.getFullYear()}</h2>${monthRows}
       <div class="pay-sum"><span>Взети пари</span><b>${e(eur(P.income))}</b></div>
       <div class="pay-sum"><span>Фонд · ${String(C.rate).replace('.', ',')}%</span><b>${e(eur(C.fund))}</b></div>
@@ -2836,15 +2841,16 @@ function viewPay() {
     <section class="block st"><h2><button class="acc" data-act="pay-acc" aria-expanded="${!!acc}"><span>Настройки</span><i>${acc ? '−' : '+'}</i></button></h2>${setHtml}</section>`;
 }
 async function paySet(uid, patch) {
-  const P = UI.pay, day = UI.payDay || isoDay(new Date()), k = `${uid}|${day}`, was = P.days[k], now = { stars: null, big: 0, ...(was || {}), ...patch };
+  const P = UI.pay, day = UI.payDay || isoDay(new Date()), k = `${uid}|${day}`, was = P.days[k], now = { stars: null, big: 0, extra: 0, ...(was || {}), ...patch };
   P.days[k] = now; render();
-  try { await api.upsert('pay_days', { user_id: uid, day, stars: now.stars, big: now.big }); }
+  try { await api.upsert('pay_days', { user_id: uid, day, stars: now.stars, big: now.big, extra: now.extra }); }
   catch (x) { if (was) P.days[k] = was; else delete P.days[k]; toast('Не се записа. Провери интернета.'); if (UI.tab === 'pay') render(); }
 }
 async function paySave(el) {
-  const P = UI.pay, k = el.dataset.pay, v = numIn(el.value);
+  const P = UI.pay, k = el.dataset.pay, v = k.startsWith('extra|') && !el.value.trim() ? 0 : numIn(el.value);
   if (!P || P.err || !Number.isFinite(v) || v < 0) return render();
   try {
+    if (k.startsWith('extra|')) return paySet(k.split('|')[1], { extra: Math.round(v * 100) / 100 });
     if (k.includes('|')) {
       const [f, uid] = k.split('|'), i = P.people.findIndex(p => p.user_id === uid), row = { ...(i >= 0 ? P.people[i] : { user_id: uid, base: 0, share: 1 }), [f]: v };
       await api.upsert('pay_people', row); if (i >= 0) P.people[i] = row; else P.people.push(row);

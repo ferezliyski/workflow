@@ -44,6 +44,15 @@ with sync_playwright() as p:
         tap('[data-act=pay-rules]'); page.screenshot(path=SHOTS + f'pay-{width}-rules.png')
         print('  rules:', page.locator('#ask .pay-rules p').count(), '|', page.locator('#ask .pay-rules p').nth(5).inner_text().replace('\n', ' '), '| fits:', page.evaluate("(b => b.getBoundingClientRect().bottom <= innerHeight && b.getBoundingClientRect().top >= 0)(document.querySelector('#ask .ask-box'))"))
         tap('#ask [data-act=ask-x][data-x]'); print('  rules closed:', page.locator('#ask').count() == 0)
+        # an extra day: the field is there only on a Saturday, a Sunday or a holiday; the sum goes on top of the month
+        print('  working day, extra field:', page.locator('.pay-x').count())
+        sat = page.evaluate("(() => { const d = new Date(); do d.setDate(d.getDate() - 1); while (d.getDay() !== 6 || d.getMonth() !== new Date().getMonth()); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()")
+        tap('button.person[data-act=pay-open][aria-expanded=false]') if not page.locator('.pay-cal').count() else None
+        tap(f'.pay-cal [data-act=pay-go][data-v="{sat}"]'); before = month()[0].split('\n')[-1]
+        page.fill('[data-pay="extra|u2"]', '40'); page.locator('[data-pay="extra|u2"]').dispatch_event('change'); page.wait_for_timeout(300)
+        print('  saturday', sat, '| fields:', page.locator('.pay-x').count(), '| stars shown:', row(0), '| total', before, '->', month()[0].split('\n')[-1], '| db:', page.evaluate(f"__db.pay_days.filter(d => d.day === '{sat}').map(d => [d.user_id, d.stars, d.extra])"), '| line:', [x.replace('\n', ' ') for x in page.locator('.pay-d > div:not(.pay-cal)').all_inner_texts() if 'Извънредни' in x])
+        page.screenshot(path=SHOTS + f'pay-{width}-extra.png', full_page=True)
+        page.fill('[data-pay="extra|u2"]', ''); page.locator('[data-pay="extra|u2"]').dispatch_event('change'); page.wait_for_timeout(300); print('  emptied:', month()[0].split('\n')[-1], page.evaluate(f"__db.pay_days.find(d => d.day === '{sat}').extra"))
         # the calendar behind the date: the month before, a day of it, and no way into the future
         tap('[data-act=pay-cal]'); page.screenshot(path=SHOTS + f'pay-{width}-cal.png')
         print('  calendar:', page.locator('#ask .fin-nav b').inner_text(), '| days:', page.locator('#ask .pay-cal button').count(), '| future:', page.locator('#ask .pay-cal span').count(), '| next disabled:', page.locator('#ask [data-act=pay-mon][data-v="1"]').is_disabled())
