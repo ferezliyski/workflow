@@ -422,6 +422,12 @@ table.cmp td.down{color:var(--accent);font-weight:800}
 .pay-cal button.lo{border-color:var(--accent)}.pay-cal button.lo b{color:var(--accent)}
 .pay-cal button.hi{border-color:#2E8B57}.pay-cal button.hi b{color:#2E8B57}
 .pay-cal button.cur{background:var(--tint)}
+.pay-date{appearance:none;display:flex;align-items:center;justify-content:center;gap:7px;flex:1;min-width:0;min-height:34px;padding:0 6px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.pay-date svg{flex:none;color:var(--soft)}
+.pay-date b{white-space:nowrap}
+.pay-pick{padding-top:0 !important}
+.pay-pick em{font-style:normal;font-size:11px;font-weight:700;color:var(--soft);text-align:center}
+.pay-pick button b{font-size:14px;color:var(--ink)}
 .pay-sum{display:flex;justify-content:space-between;gap:10px;padding:11px 14px;border-top:1px solid var(--line);font-size:13.5px;color:var(--soft)}
 .pay-sum b{color:var(--ink);font-variant-numeric:tabular-nums}
 .pay-set{display:grid;grid-template-columns:1fr 92px;gap:8px 10px;align-items:center;margin-top:12px;font-size:13.5px}
@@ -638,7 +644,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261218-1851';
+const VERSION = '20261218-1859';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -2776,11 +2782,20 @@ function payCalc() {
   });
   return { rows, rate, fund, total: rows.reduce((t, r) => t + r.total, 0) };
 }
+const ICO_CAL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+// the calendar behind the date: one month, past days only; a tap on a day goes to it
+function payCalHtml() {
+  const today = isoDay(new Date()), cur = UI.payDay || today, [y, m] = UI.payCal.split('-').map(Number), n = new Date(y, m, 0).getDate();
+  const cells = Array.from({ length: n }, (_, i) => { const d = `${UI.payCal}-${pad2(i + 1)}`; return d > today ? `<span>${i + 1}</span>` : `<button class="${d === cur ? 'cur' : ''} ${d === today ? 'hi' : ''}" data-act="pay-go" data-v="${d}"><b>${i + 1}</b></button>`; }).join('');
+  return `<div class="fin-nav" style="margin-bottom:10px"><button class="fbtn" data-act="pay-mon" data-v="-1">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="pay-mon" data-v="1" ${UI.payCal >= today.slice(0, 7) ? 'disabled' : ''}>›</button></div>
+    <div class="pay-cal pay-pick">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'].map(x => `<em>${x}</em>`).join('')}${'<i></i>'.repeat((new Date(y, m - 1, 1).getDay() + 6) % 7)}${cells}</div>
+    <button class="btn ghost wide" data-act="ask-x" data-x="1" style="margin-top:12px">Затвори</button>`;
+}
 const payFix = n => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 function viewPay() {
   const today = isoDay(new Date()), day = UI.payDay || today, P = UI.pay, dt = parseDay(day);
   const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button><div class="top"><h1>Оценки</h1></div>
-    <div class="fin-nav"><button class="fbtn" data-act="pay-day" data-v="-1">‹</button><b>${PAY_DAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}${day === today ? ' · днес' : ''}</b><button class="fbtn" data-act="pay-day" data-v="1" ${day >= today ? 'disabled' : ''}>›</button></div>`;
+    <div class="fin-nav"><button class="fbtn" data-act="pay-day" data-v="-1">‹</button><button class="pay-date" data-act="pay-cal">${ICO_CAL}<b>${PAY_DAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}${day === today ? ' · днес' : ''}</b></button><button class="fbtn" data-act="pay-day" data-v="1" ${day >= today ? 'disabled' : ''}>›</button></div>`;
   if (!P || P.key !== day.slice(0, 7)) return head + '<p class="empty">Зареждам…</p>';
   if (P.err) return head + `<p class="empty">${e(P.err)}</p><button class="btn wide" data-act="tab" data-v="pay">Опитай пак</button>`;
   const C = payCalc(), S = P.S;
@@ -3305,7 +3320,7 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
-  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && a !== 'off-shop' && !a.startsWith('chg-') && !a.startsWith('stg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
+  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && a !== 'off-shop' && a !== 'pay-mon' && !a.startsWith('chg-') && !a.startsWith('stg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
   if (UI.chg && a !== 'chg-save-shop') UI.chg.arm = false;
   if (a !== 'delete' && a !== 'off-shop' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del' && a !== 'fin-debt-del') UI.armed = null;
   const undo = !!b.dataset.undo;
@@ -3455,6 +3470,8 @@ document.addEventListener('click', async ev => {
       UI.payDay = nx; render(); if (!UI.pay || UI.pay.key !== nx.slice(0, 7)) loadPay(); return; }
     case 'pay-star': { const k = `${id}|${UI.payDay || isoDay(new Date())}`, n = Number(v), was = UI.pay.days[k]; return paySet(id, { stars: was && was.stars === n ? null : n }); }
     case 'pay-big': { const was = UI.pay.days[`${id}|${UI.payDay || isoDay(new Date())}`]; return paySet(id, { big: was && was.big ? 0 : 1 }); }
+    case 'pay-cal': UI.payCal = (UI.payDay || isoDay(new Date())).slice(0, 7); return askBox(payCalHtml());
+    case 'pay-mon': { const [yy, mm] = UI.payCal.split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.payCal = k; const bx = document.querySelector('#ask .ask-box'); if (bx) bx.innerHTML = payCalHtml(); return; }
     case 'pay-open': UI.payOpen = UI.payOpen === id ? null : id; return render();
     case 'pay-acc': UI.payAcc = !UI.payAcc; return render();
     case 'fin-cash-save': return saveCash();

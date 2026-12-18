@@ -41,6 +41,12 @@ with sync_playwright() as p:
         # the same star again takes the rating off; the day before; a future day cannot be opened
         page.locator('.pay-row').nth(0).locator('[data-act=pay-star][data-v="5"]').click(); page.wait_for_timeout(250); print('  rating taken off:', row(0), page.evaluate("__db.pay_days.find(d => d.user_id === 'u2').stars"))
         tap('[data-act=pay-day][data-v="-1"]'); page.wait_for_timeout(300); print('  day before:', page.locator('.fin-nav b').inner_text(), '| rows:', page.locator('.pay-row').count(), '| next disabled:', page.locator('[data-act=pay-day][data-v="1"]').is_disabled())
+        # the calendar behind the date: the month before, a day of it, and no way into the future
+        tap('[data-act=pay-cal]'); page.screenshot(path=SHOTS + f'pay-{width}-cal.png')
+        print('  calendar:', page.locator('#ask .fin-nav b').inner_text(), '| days:', page.locator('#ask .pay-cal button').count(), '| future:', page.locator('#ask .pay-cal span').count(), '| next disabled:', page.locator('#ask [data-act=pay-mon][data-v="1"]').is_disabled())
+        tap('#ask [data-act=pay-mon][data-v="-1"]'); print('  month before:', page.locator('#ask .fin-nav b').inner_text(), '| still open:', page.locator('#ask').count(), '| days:', page.locator('#ask .pay-cal button').count())
+        page.locator('#ask .pay-cal button').nth(4).click(); page.wait_for_timeout(400)
+        print('  picked:', page.locator('.fin-nav b').first.inner_text(), '| window closed:', page.locator('#ask').count() == 0, '| rows:', page.locator('.pay-row').count(), '| month title:', page.locator('.group h2').nth(1).inner_text())
         print('  overflow:', page.evaluate('document.documentElement.scrollWidth > innerWidth'), 'errors:', errs); b.close()
     # a member: no button, and the page itself does not open
     b = p.chromium.launch(args=['--no-sandbox']); page = b.new_context(viewport={'width': 390, 'height': 844}).new_page(); errs = []; page.on('pageerror', lambda e: errs.append(str(e)))
