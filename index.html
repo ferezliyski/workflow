@@ -408,6 +408,9 @@ table.cmp td.down{color:var(--accent);font-weight:800}
 .pay-s button.on{color:var(--ink)}
 .pay-big{appearance:none;flex:none;width:36px;height:36px;margin-left:4px;padding:0;border-radius:50%;border:1.5px dashed var(--line);background:none;color:var(--soft);font-size:17px;line-height:1;cursor:pointer;touch-action:manipulation}
 .pay-big.on{border:1.5px solid #D9A400;background:#F4C430;color:#3A2C00}
+.pay-n{margin:-2px 14px 9px;font-size:12.5px;line-height:1.35;color:var(--soft);overflow-wrap:anywhere}
+.pay-d .pay-n{margin:-2px 0 6px}
+#pay-note{resize:none;min-height:76px;padding-top:9px;line-height:1.35}
 .pay-p{display:flex;flex-direction:column;gap:2px;min-width:0}
 .pay-p small{font-size:12px;color:var(--soft)}
 .person b.pay-t{flex:none;font-size:15px;font-variant-numeric:tabular-nums}
@@ -656,7 +659,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261218-1929';
+const VERSION = '20261219-0825';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -2764,7 +2767,7 @@ async function loadPay(key) {
     const r = await api.loadPay(`${key}-01`, `${key}-${pad2(new Date(y, m, 0).getDate())}`);
     const S = Object.fromEntries(r.settings.map(x => [x.key, x.value]));
     UI.payBy[key] = { key, people: r.people.map(p => ({ user_id: p.user_id, base: Number(p.base) || 0, share: Number(p.share) || 0 })),
-      days: Object.fromEntries(r.days.map(d => [`${d.user_id}|${d.day}`, { stars: d.stars || null, big: d.big || 0, extra: Number(d.extra) || 0 }])),
+      days: Object.fromEntries(r.days.map(d => [`${d.user_id}|${d.day}`, { stars: d.stars || null, big: d.big || 0, extra: Number(d.extra) || 0, note: d.big_note || '' }])),
       S: { star: payNum(S.pay_star, 0), std: payNum(S.pay_std, 3), big: payNum(S.pay_big, 0), from: payNum(S.pay_from, 0), pct: payNum(S.pay_pct, 0), from2: payNum(S.pay_from2, 0), pct2: payNum(S.pay_pct2, 0) },
       income: r.income.filter(x => x.category !== 'Взет заем').reduce((t, x) => t + Number(x.amount), 0),
       leaves: r.leaves, hol: new Set(r.holidays.map(h => h.day)), ww: Number((r.app.find(x => x.key === 'workweek') || {}).value || 5) };
@@ -2789,7 +2792,7 @@ function payCalc(P) {
       if (day > today) { if (wd) plan++; cal.push({ d, day, future: true }); continue; }
       const s = r && r.stars ? r.stars : wd ? S.std : null;
       if (s != null) { sum += s; worked++; }
-      cal.push({ d, day, s, rated: !!(r && r.stars), big: (r && r.big) || 0, extra: (r && r.extra) || 0 });
+      cal.push({ d, day, s, rated: !!(r && r.stars), big: (r && r.big) || 0, extra: (r && r.extra) || 0, note: (r && r.big && r.note) || '' });
     }
     const avg = worked ? sum / worked : plan ? S.std : 0, part = Math.min(1, (worked + plan) / 10);
     const stars = 30 * avg * S.star * part, bigSum = big * S.big, pct = shares ? fund * p.share / shares * part : 0;
@@ -2836,7 +2839,7 @@ function viewPay() {
   const dayRows = C.rows.map(p => {
     const r = P.days[`${p.user_id}|${day}`] || {}, c = p.cal.find(x => x.day === day) || {}, shown = r.stars || (c.s != null ? c.s : 0);
     const stars = [1, 2, 3, 4, 5].map(i => `<button class="${i <= shown ? (r.stars ? 'on' : 'std') : ''}" data-act="pay-star" data-id="${p.user_id}" data-v="${i}" aria-label="${i}">${i <= shown ? '★' : '☆'}</button>`).join('');
-    return `<div class="pay-row"><b>${e(p.name)}</b><span class="pay-s">${stars}</span><button class="pay-big ${r.big ? 'on' : ''}" data-act="pay-big" data-id="${p.user_id}" aria-label="Голяма звезда">★</button></div>`;
+    return `<div class="pay-row"><b>${e(p.name)}</b><span class="pay-s">${stars}</span><button class="pay-big ${r.big ? 'on' : ''}" data-act="pay-big" data-id="${p.user_id}" aria-label="Голяма звезда">★</button></div>${r.big && r.note ? `<p class="pay-n">★ ${e(r.note)}</p>` : ''}`;
   }).join('');
   // a Saturday, a Sunday or a holiday: a sum for the day for whoever worked, typed by hand, on top of everything else
   const w = dt.getDay(), free = !(P.ww === 6 ? w !== 0 : w >= 1 && w <= 5) || P.hol.has(day);
@@ -2844,7 +2847,7 @@ function viewPay() {
   const monthRows = !MC ? '' : MC.rows.map(p => {
     const open = UI.payOpen === p.user_id;
     const cal = open ? `<div class="pay-d"><div><span>Твърда</span><b>${e(eur(p.base))}</b></div><div><span>Звезди</span><b>${e(eur(p.stars))}</b></div>
-      ${p.big ? `<div><span>Големи звезди · ${p.big}</span><b>${e(eur(p.bigSum))}</b></div>` : ''}${p.extraN ? `<div><span>Извънредни дни · ${p.extraN}</span><b>${e(eur(p.extra))}</b></div>` : ''}<div><span>Процент</span><b>${e(eur(p.pct))}</b></div>
+      ${p.big ? `<div><span>Големи звезди · ${p.big}</span><b>${e(eur(p.bigSum))}</b></div>${p.cal.filter(c => c.big && c.note).map(c => `<p class="pay-n">${c.d}.${String(mm).padStart(2, '0')} · ${e(c.note)}</p>`).join('')}` : ''}${p.extraN ? `<div><span>Извънредни дни · ${p.extraN}</span><b>${e(eur(p.extra))}</b></div>` : ''}<div><span>Процент</span><b>${e(eur(p.pct))}</b></div>
       <div class="pay-cal">${'<i></i>'.repeat((new Date(my, mm - 1, 1).getDay() + 6) % 7)}${p.cal.map(c => c.future ? `<span>${c.d}</span>` : `<button class="${c.rated ? 'r' : ''} ${c.rated && c.s < S.std ? 'lo' : ''} ${c.rated && c.s > S.std ? 'hi' : ''} ${c.day === day ? 'cur' : ''}" data-act="pay-go" data-v="${c.day}">${c.d}<b>${c.s == null ? '·' : c.s}${c.big ? '★' : ''}${c.extra ? '+' : ''}</b></button>`).join('')}</div></div>` : '';
     return `<button class="person" data-act="pay-open" data-id="${p.user_id}" aria-expanded="${open}"><span class="pay-p"><b>${e(p.name)}</b><small>средно ${payFix(p.avg)} · ${p.worked} ${p.worked === 1 ? 'ден' : 'дни'}</small></span><b class="pay-t">${e(eur(p.total))}</b></button>${cal}`;
   }).join('');
@@ -2861,10 +2864,17 @@ function viewPay() {
       <div class="pay-sum"><span>Общо заплати</span><b>${e(eur(MC.total))}</b></div>`}`}</section>
     <section class="block st"><h2><button class="acc" data-act="pay-acc" aria-expanded="${!!acc}"><span>Настройки</span><i>${acc ? '−' : '+'}</i></button></h2>${setHtml}</section>`;
 }
+// the big star opens a small window: one sentence why
+function payBigBox(uid) {
+  const r = payP().days[`${uid}|${UI.payDay || isoDay(new Date())}`] || {};
+  askBox(`<h2>★ ${e(nameOf(uid))}</h2><textarea class="field" id="pay-note" rows="3" maxlength="200" placeholder="Защо" autocomplete="off">${e(r.note || '')}</textarea>
+    <button class="btn" data-act="pay-big-save" data-id="${uid}">${r.big ? 'Запази' : 'Дай звезда'}</button>${r.big ? `<button class="btn ghost" data-act="pay-big-off" data-id="${uid}">Махни звездата</button>` : ''}<button class="btn ghost" data-act="ask-x" data-x="1">${r.big ? 'Затвори' : 'Откажи'}</button>`);
+  const f = document.getElementById('pay-note'); if (f) f.focus();
+}
 async function paySet(uid, patch) {
-  const P = payP(), day = UI.payDay || isoDay(new Date()), k = `${uid}|${day}`, was = P.days[k], now = { stars: null, big: 0, extra: 0, ...(was || {}), ...patch };
+  const P = payP(), day = UI.payDay || isoDay(new Date()), k = `${uid}|${day}`, was = P.days[k], now = { stars: null, big: 0, extra: 0, note: '', ...(was || {}), ...patch };
   P.days[k] = now; render();
-  try { await api.upsert('pay_days', { user_id: uid, day, stars: now.stars, big: now.big, extra: now.extra }); }
+  try { await api.upsert('pay_days', { user_id: uid, day, stars: now.stars, big: now.big, extra: now.extra, big_note: now.big && now.note ? now.note : null }); }
   catch (x) { if (was) P.days[k] = was; else delete P.days[k]; toast('Не се записа. Провери интернета.'); if (UI.tab === 'pay') render(); }
 }
 async function paySave(el) {
@@ -3362,7 +3372,7 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
-  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && a !== 'off-shop' && a !== 'pay-mon' && !a.startsWith('chg-') && !a.startsWith('stg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
+  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && a !== 'off-shop' && a !== 'pay-mon' && a !== 'pay-big-save' && !a.startsWith('chg-') && !a.startsWith('stg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
   if (UI.chg && a !== 'chg-save-shop') UI.chg.arm = false;
   if (a !== 'delete' && a !== 'off-shop' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del' && a !== 'fin-debt-del') UI.armed = null;
   const undo = !!b.dataset.undo;
@@ -3511,7 +3521,9 @@ document.addEventListener('click', async ev => {
       const nx = a === 'pay-go' ? v : isoDay(d); if (nx > t) return;
       UI.payDay = nx; render(); if (!(UI.payBy || {})[nx.slice(0, 7)]) loadPay(); return; }
     case 'pay-star': { const k = `${id}|${UI.payDay || isoDay(new Date())}`, n = Number(v), was = payP().days[k]; return paySet(id, { stars: was && was.stars === n ? null : n }); }
-    case 'pay-big': { const was = payP().days[`${id}|${UI.payDay || isoDay(new Date())}`]; return paySet(id, { big: was && was.big ? 0 : 1 }); }
+    case 'pay-big': return payBigBox(id);
+    case 'pay-big-save': { const f = document.getElementById('pay-note'), note = f ? f.value.replace(/\s+/g, ' ').trim() : ''; closeAsk(); return paySet(id, { big: 1, note }); }
+    case 'pay-big-off': return paySet(id, { big: 0, note: '' });
     case 'pay-cal': UI.payCal = (UI.payDay || isoDay(new Date())).slice(0, 7); return askBox(payCalHtml());
     case 'pay-mon': { const [yy, mm] = UI.payCal.split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.payCal = k; const bx = document.querySelector('#ask .ask-box'); if (bx) bx.innerHTML = payCalHtml(); return; }
     case 'pay-macc': UI.payMOpen = !UI.payMOpen; UI.payMonth = UI.payMonth || isoDay(new Date()).slice(0, 7); render(); if (UI.payMOpen && !(UI.payBy || {})[UI.payMonth]) loadPay(UI.payMonth); return;
