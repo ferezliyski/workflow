@@ -411,6 +411,10 @@ table.cmp td.down{color:var(--accent);font-weight:800}
 .pay-n{margin:-2px 14px 9px;font-size:12.5px;line-height:1.35;color:var(--soft);overflow-wrap:anywhere}
 .pay-d .pay-n{margin:-2px 0 6px}
 #pay-note{resize:none;min-height:76px;padding-top:9px;line-height:1.35}
+.pay-tot{grid-template-columns:1fr}.pay-tot .tile b{font-size:26px}
+.pay-s.ro i{font-style:normal;font-size:22px;line-height:1;padding:0 3px;color:var(--line)}.pay-s.ro i.on{color:var(--ink)}
+.pay-dm{padding-top:8px}
+.pay-ro button{cursor:default}
 .pay-p{display:flex;flex-direction:column;gap:2px;min-width:0}
 .pay-p small{font-size:12px;color:var(--soft)}
 .person b.pay-t{flex:none;font-size:15px;font-variant-numeric:tabular-nums}
@@ -739,6 +743,8 @@ function realApi() {
     },
     async upsert(table, row) { ok(await sb.from(table).upsert(row)); },
     // the owner's ratings page (admin-only tables): one month at a time
+    async payShown() { const r = ok(await sb.from('app_settings').select('value').eq('key', 'pay_show').maybeSingle()); return !!(r && r.value === '1'); },
+    async payMine(month) { return ok(await sb.rpc('pay_mine', { p_month: month })); },
     async loadPay(from, to) {
       const [pp, pd, se, inc, lv, ho, st] = await Promise.all([
         sb.from('pay_people').select('*'), sb.from('pay_days').select('*').gte('day', from).lte('day', to),
@@ -2750,6 +2756,19 @@ const PAY_DAYS = ['неделя', 'понеделник', 'вторник', 'с�
 const payNum = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 // one loaded month per key: the month of the chosen day and, when it is another one, the month shown under "Заплати"
 const payP = () => (UI.payBy || {})[(UI.payDay || isoDay(new Date())).slice(0, 7)];
+const payS = S => ({ star: payNum(S.pay_star, 0), std: payNum(S.pay_std, 3), big: payNum(S.pay_big, 0), from: payNum(S.pay_from, 0), pct: payNum(S.pay_pct, 0), from2: payNum(S.pay_from2, 0), pct2: payNum(S.pay_pct2, 0) });
+// A member's own month ("Моите оценки"). The database gives only that person's rows, and nothing at all until the owner opens it.
+let payShow = false;
+async function loadMine(key) {
+  UI.mineBy = UI.mineBy || {};
+  try {
+    const r = await api.payMine(key);
+    UI.mineBy[key] = !r ? { key, err: 'Няма нищо за показване.' } : { key, mine: true, people: [{ user_id: me.id, base: Number(r.base) || 0, share: 1 }], fundPart: Number(r.fund_part) || 0, income: 0,
+      days: Object.fromEntries((r.days || []).map(d => [`${me.id}|${d.day}`, { stars: d.stars || null, big: d.big || 0, extra: Number(d.extra) || 0, note: d.big_note || '' }])),
+      S: payS(r.settings || {}), leaves: (r.leaves || []).map(l => ({ ...l, user_id: me.id })), hol: new Set(r.holidays || []), ww: Number(r.ww) || 5 };
+  } catch (x) { UI.mineBy[key] = { key, err: 'Не успях да заредя. Провери интернета.' }; }
+  if (UI.tab === 'mypay') render();
+}
 async function loadPay(key) {
   key = key || (UI.payDay || isoDay(new Date())).slice(0, 7); UI.payBy = UI.payBy || {};
   const [y, m] = key.split('-').map(Number);
@@ -2758,7 +2777,7 @@ async function loadPay(key) {
     const S = Object.fromEntries(r.settings.map(x => [x.key, x.value]));
     UI.payBy[key] = { key, people: r.people.map(p => ({ user_id: p.user_id, base: Number(p.base) || 0, share: Number(p.share) || 0 })),
       days: Object.fromEntries(r.days.map(d => [`${d.user_id}|${d.day}`, { stars: d.stars || null, big: d.big || 0, extra: Number(d.extra) || 0, note: d.big_note || '' }])),
-      S: { star: payNum(S.pay_star, 0), std: payNum(S.pay_std, 3), big: payNum(S.pay_big, 0), from: payNum(S.pay_from, 0), pct: payNum(S.pay_pct, 0), from2: payNum(S.pay_from2, 0), pct2: payNum(S.pay_pct2, 0) },
+      S: payS(S),
       income: r.income.filter(x => x.category !== 'Взет заем').reduce((t, x) => t + Number(x.amount), 0),
       leaves: r.leaves, hol: new Set(r.holidays.map(h => h.day)), ww: Number((r.app.find(x => x.key === 'workweek') || {}).value || 5) };
   } catch (x) { UI.payBy[key] = { key, err: 'Не успях да заредя. Провери интернета.' }; }
@@ -2770,7 +2789,7 @@ async function loadPay(key) {
 function payCalc(P) {
   const S = P.S, [y, m] = P.key.split('-').map(Number), n = new Date(y, m, 0).getDate(), today = isoDay(new Date());
   const rate = S.from2 > 0 && P.income >= S.from2 ? S.pct2 : S.from > 0 && P.income >= S.from ? S.pct : 0, fund = P.income * rate / 100;
-  const team = D.members.filter(mb => !mb.is_admin).sort((a, b) => a.name.localeCompare(b.name)).map(mb => ({ ...(P.people.find(p => p.user_id === mb.user_id) || { base: 0, share: 0 }), user_id: mb.user_id, name: mb.name }));
+  const team = D.members.filter(mb => P.mine ? mb.user_id === P.people[0].user_id : !mb.is_admin).sort((a, b) => a.name.localeCompare(b.name)).map(mb => ({ ...(P.people.find(p => p.user_id === mb.user_id) || { base: 0, share: 0 }), user_id: mb.user_id, name: mb.name }));
   const shares = team.reduce((t, p) => t + p.share, 0);
   const rows = team.map(p => {
     let sum = 0, worked = 0, plan = 0, big = 0, extra = 0, extraN = 0; const cal = [];
@@ -2785,7 +2804,7 @@ function payCalc(P) {
       cal.push({ d, day, s, rated: !!(r && r.stars), big: (r && r.big) || 0, extra: (r && r.extra) || 0, note: (r && r.big && r.note) || '' });
     }
     const avg = worked ? sum / worked : plan ? S.std : 0, part = Math.min(1, (worked + plan) / 10);
-    const stars = 30 * avg * S.star * part, bigSum = big * S.big, pct = shares ? fund * p.share / shares * part : 0;
+    const stars = 30 * avg * S.star * part, bigSum = big * S.big, pct = P.mine ? P.fundPart * part : shares ? fund * p.share / shares * part : 0;
     return { ...p, avg, worked, big, cal, stars, bigSum, pct, extra, extraN, total: p.base + stars + bigSum + pct + extra };
   });
   return { rows, rate, fund, total: rows.reduce((t, r) => t + r.total, 0) };
@@ -2801,8 +2820,8 @@ function payCalHtml() {
 }
 // written for the whole team (the members will see this window too, once their view is opened): no "ти" to the owner
 // the rules in plain words, with the numbers that are set now (they come from the database)
-function payRulesHtml() {
-  const S = payP().S, n = v => String(Math.round(v * 100) / 100).replace('.', ','), big = v => Math.round(v).toLocaleString('bg-BG').replace(/\u00a0/g, ' ');
+function payRulesHtml(S) {
+  const n = v => String(Math.round(v * 100) / 100).replace('.', ','), big = v => Math.round(v).toLocaleString('bg-BG').replace(/\u00a0/g, ' ');
   const pct = S.from > 0 ? `Под ${big(S.from)} € взети пари за месеца няма процент. От ${big(S.from)} € фондът е ${n(S.pct)}% от взетите пари${S.from2 > 0 ? `, а от ${big(S.from2)} € става ${n(S.pct2)}% от цялата сума` : ''}.` : 'Няма зададен процент.';
   const li = [
     ['Звезди', `Всеки получава оценка за деня от 1 до 5 звезди. 1 звезда = ${n(S.star)} €, най-много ${n(S.star * 5)} € на ден.`],
@@ -2818,7 +2837,32 @@ function payRulesHtml() {
   return `<h3 class="pay-rh">Правила</h3><div class="pay-rules">${li.map(([t, x]) => `<p><b>${t}</b>${e(x)}</p>`).join('')}</div><button class="btn ghost wide" data-act="ask-x" data-x="1" style="margin-top:12px">Затвори</button>`;
 }
 const payFix = n => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
+// One person's month as that person sees it: the sum, the last rating, what the sum is made of, the days. Nobody else's numbers.
+function payMineHtml(p, S, key) {
+  const today = isoDay(new Date()), [y, m] = key.split('-').map(Number), yd = new Date(); yd.setDate(yd.getDate() - 1);
+  const last = p.cal.filter(c => !c.future && c.rated).pop(), dt = last && parseDay(last.day);
+  const lastHtml = !last ? '' : `<section class="group"><h2>${last.day === today ? 'Днес' : last.day === isoDay(yd) ? 'Вчера' : 'Последна оценка'}</h2><div class="pay-row"><b>${PAY_DAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}</b><span class="pay-s ro">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= last.s ? 'on' : ''}">${i <= last.s ? '★' : '☆'}</i>`).join('')}</span></div></section>`;
+  return `<div class="tiles pay-tot"><div class="tile"><span>${key === today.slice(0, 7) ? 'Очаквано за месеца' : 'За месеца'}</span><b>${e(eur(p.total))}</b><small>средно ${payFix(p.avg)} · ${p.worked} ${p.worked === 1 ? 'ден' : 'дни'}</small></div></div>${lastHtml}
+    <section class="group"><h2>От какво е</h2><div class="pay-d pay-dm"><div><span>Твърда</span><b>${e(eur(p.base))}</b></div><div><span>Звезди</span><b>${e(eur(p.stars))}</b></div>
+      ${p.big ? `<div><span>Големи звезди · ${p.big}</span><b>${e(eur(p.bigSum))}</b></div>${p.cal.filter(c => c.big && c.note).map(c => `<p class="pay-n">${c.d}.${pad2(m)} · ${e(c.note)}</p>`).join('')}` : ''}${p.extraN ? `<div><span>Извънредни дни · ${p.extraN}</span><b>${e(eur(p.extra))}</b></div>` : ''}<div><span>Процент</span><b>${e(eur(p.pct))}</b></div></div></section>
+    <section class="group"><h2>Дни</h2><div class="pay-d"><div class="pay-cal pay-ro">${'<i></i>'.repeat((new Date(y, m - 1, 1).getDay() + 6) % 7)}${p.cal.map(c => c.future ? `<span>${c.d}</span>` : `<button class="${c.rated ? 'r' : ''} ${c.rated && c.s < S.std ? 'lo' : ''} ${c.rated && c.s > S.std ? 'hi' : ''} ${c.day === today ? 'cur' : ''}">${c.d}<b>${c.s == null ? '·' : c.s}${c.big ? '★' : ''}${c.extra ? '+' : ''}</b></button>`).join('')}</div></div></section>`;
+}
+const payMonthNav = (key, act) => { const [y, m] = key.split('-').map(Number); return `<div class="fin-nav"><button class="fbtn" data-act="${act}" data-v="-1">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="${act}" data-v="1" ${key >= ym(new Date()) ? 'disabled' : ''}>›</button></div>`; };
+function viewMine() {
+  const mk = UI.mineMonth || ym(new Date()), P = (UI.mineBy || {})[mk];
+  const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button><div class="top"><h1>Моите оценки</h1><button class="fbtn pay-q" data-act="pay-rules" aria-label="Правила">?</button></div>${payMonthNav(mk, 'mine-mm')}`;
+  if (!P) return head + '<p class="empty">Зареждам…</p>';
+  if (P.err) return head + `<p class="empty">${e(P.err)}</p>`;
+  return head + payMineHtml(payCalc(P).rows[0], P.S, mk);
+}
+// the owner looks at one person's screen exactly as that person will see it
+function viewPayAs() {
+  const mk = UI.payMonth || ym(new Date()), P = (UI.payBy || {})[mk], p = P && !P.err && payCalc(P).rows.find(r => r.user_id === UI.payAs);
+  const head = `<button class="link back" data-act="pay-as" data-id="">← Оценки</button><div class="top"><h1>${e(nameOf(UI.payAs))}</h1><button class="fbtn pay-q" data-act="pay-rules" aria-label="Правила">?</button></div>${payMonthNav(mk, 'pay-mm')}`;
+  return head + (!P ? '<p class="empty">Зареждам…</p>' : !p ? `<p class="empty">${e(P.err || 'Няма нищо за показване.')}</p>` : payMineHtml(p, P.S, mk));
+}
 function viewPay() {
+  if (UI.payAs) return viewPayAs();
   const today = isoDay(new Date()), day = UI.payDay || today, P = payP(), dt = parseDay(day);
   const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button><div class="top"><h1>Оценки</h1><button class="fbtn pay-q" data-act="pay-rules" aria-label="Правила">?</button></div>
     <div class="fin-nav"><button class="fbtn" data-act="pay-day" data-v="-1">‹</button><button class="pay-date" data-act="pay-cal">${ICO_CAL}<b>${PAY_DAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}${day === today ? ' · днес' : ''}</b></button><button class="fbtn" data-act="pay-day" data-v="1" ${day >= today ? 'disabled' : ''}>›</button></div>`;
@@ -2838,7 +2882,7 @@ function viewPay() {
     const open = UI.payOpen === p.user_id;
     const cal = open ? `<div class="pay-d"><div><span>Твърда</span><b>${e(eur(p.base))}</b></div><div><span>Звезди</span><b>${e(eur(p.stars))}</b></div>
       ${p.big ? `<div><span>Големи звезди · ${p.big}</span><b>${e(eur(p.bigSum))}</b></div>${p.cal.filter(c => c.big && c.note).map(c => `<p class="pay-n">${c.d}.${String(mm).padStart(2, '0')} · ${e(c.note)}</p>`).join('')}` : ''}${p.extraN ? `<div><span>Извънредни дни · ${p.extraN}</span><b>${e(eur(p.extra))}</b></div>` : ''}<div><span>Процент</span><b>${e(eur(p.pct))}</b></div>
-      <div class="pay-cal">${'<i></i>'.repeat((new Date(my, mm - 1, 1).getDay() + 6) % 7)}${p.cal.map(c => c.future ? `<span>${c.d}</span>` : `<button class="${c.rated ? 'r' : ''} ${c.rated && c.s < S.std ? 'lo' : ''} ${c.rated && c.s > S.std ? 'hi' : ''} ${c.day === day ? 'cur' : ''}" data-act="pay-go" data-v="${c.day}">${c.d}<b>${c.s == null ? '·' : c.s}${c.big ? '★' : ''}${c.extra ? '+' : ''}</b></button>`).join('')}</div></div>` : '';
+      <div class="pay-cal">${'<i></i>'.repeat((new Date(my, mm - 1, 1).getDay() + 6) % 7)}${p.cal.map(c => c.future ? `<span>${c.d}</span>` : `<button class="${c.rated ? 'r' : ''} ${c.rated && c.s < S.std ? 'lo' : ''} ${c.rated && c.s > S.std ? 'hi' : ''} ${c.day === day ? 'cur' : ''}" data-act="pay-go" data-v="${c.day}">${c.d}<b>${c.s == null ? '·' : c.s}${c.big ? '★' : ''}${c.extra ? '+' : ''}</b></button>`).join('')}</div><button class="btn ghost wide" data-act="pay-as" data-id="${p.user_id}" style="margin-top:10px">Както го вижда</button></div>` : '';
     return `<button class="person" data-act="pay-open" data-id="${p.user_id}" aria-expanded="${open}"><span class="pay-p"><b>${e(p.name)}</b><small>средно ${payFix(p.avg)} · ${p.worked} ${p.worked === 1 ? 'ден' : 'дни'}</small></span><b class="pay-t">${e(eur(p.total))}</b></button>${cal}`;
   }).join('');
   const acc = UI.payAcc, inp = (k, v) => `<input inputmode="decimal" autocomplete="off" data-pay="${k}" value="${e(String(v).replace('.', ','))}">`;
@@ -2919,7 +2963,7 @@ function viewProfile() {
   return `${admin ? '<button class="link back" data-act="person" data-id="">← Екип</button>' : ''}
     <div class="top"><h1>${e(admin ? nameOf(uid) : 'Моите задачи')}</h1><button class="fbtn" data-act="task-new">+ Задача</button></div>
     ${groups}${doneGroup(t.done)}
-    ${admin ? '' : settingsBtn}`;
+    ${admin ? '' : `${payShow ? '<button class="btn dark wide" data-act="tab" data-v="mypay" style="margin-top:6px">Моите оценки</button>' : ''}${settingsBtn}`}`;
 }
 
 function taskPopHtml() {
@@ -2978,11 +3022,12 @@ function render() {
   const app = $('#app');
   if (!me) { app.innerHTML = viewAuth(); UI.open = null; $('#pop').innerHTML = ''; lockPage(); return; }
   if (['stats', 'work', 'leave', 'finance', 'pay'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
-  const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, finance: viewFinance, pay: viewPay, work: viewWork, leave: viewLeave }[UI.tab]();
+  if (UI.tab === 'mypay' && (isAdmin() || !payShow)) UI.tab = 'profile';
+  const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, finance: viewFinance, pay: viewPay, mypay: viewMine, work: viewWork, leave: viewLeave }[UI.tab]();
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
   const mine = myOpenCount(), asked = isAdmin() ? openRequests().filter(r => !r.ordered_at).length : 0;
   const carX = ($('#pcar') || {}).scrollLeft || 0;
-  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked || UI.store === 'materials' ? 'stock' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave', 'finance', 'pay'].includes(UI.tab))}</div></nav>
+  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked || UI.store === 'materials' ? 'stock' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave', 'finance', 'pay', 'mypay'].includes(UI.tab))}</div></nav>
     <main class="wrap v-${UI.tab}">${view}</main>
     ${['orders', 'summary', 'done'].includes(UI.tab) ? '<button class="fab" data-act="new">+ Нова поръчка</button>' : ''}`;
   if (carX && $('#pcar')) $('#pcar').scrollLeft = carX;
@@ -3385,7 +3430,7 @@ document.addEventListener('click', async ev => {
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
       return act(() => api.remove('material_requests', id));
     case 'tab': UI.stockSort = false; UI.keep = null; if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
-      UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); if (v === 'pay' && isAdmin()) setTimeout(() => { UI.payBy = {}; loadPay(); const k = (UI.payDay || isoDay(new Date())).slice(0, 7); if (UI.payMOpen && UI.payMonth && UI.payMonth !== k) loadPay(UI.payMonth); }, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'stats' && isAdmin()) setTimeout(loadStats, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
+      UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.payAs = null; if (v === 'mypay') setTimeout(() => { UI.mineBy = {}; UI.mineMonth = ym(new Date()); loadMine(UI.mineMonth); }, 0); if (v === 'pay' && isAdmin()) setTimeout(() => { UI.payBy = {}; loadPay(); const k = (UI.payDay || isoDay(new Date())).slice(0, 7); if (UI.payMOpen && UI.payMonth && UI.payMonth !== k) loadPay(UI.payMonth); }, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'stats' && isAdmin()) setTimeout(loadStats, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
     case 'filter': UI.filter = v; UI.keep = null; UI.stageOpen = false; return render();
     case 'brand': UI.brand = v; return render();
@@ -3518,7 +3563,9 @@ document.addEventListener('click', async ev => {
     case 'pay-mon': { const [yy, mm] = UI.payCal.split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.payCal = k; const bx = document.querySelector('#ask .ask-box'); if (bx) bx.innerHTML = payCalHtml(); return; }
     case 'pay-macc': UI.payMOpen = !UI.payMOpen; UI.payMonth = UI.payMonth || isoDay(new Date()).slice(0, 7); render(); if (UI.payMOpen && !(UI.payBy || {})[UI.payMonth]) loadPay(UI.payMonth); return;
     case 'pay-mm': { const [yy, mm] = (UI.payMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.payMonth = k; UI.payOpen = null; render(); if (!(UI.payBy || {})[k]) loadPay(k); return; }
-    case 'pay-rules': if (!payP() || payP().err) return; return askBox(payRulesHtml());
+    case 'pay-rules': { const P = UI.tab === 'mypay' ? (UI.mineBy || {})[UI.mineMonth || ym(new Date())] : UI.payAs ? (UI.payBy || {})[UI.payMonth] : payP(); if (!P || P.err) return; return askBox(payRulesHtml(P.S)); }
+    case 'pay-as': UI.payAs = id || null; render(); lockY = null; return window.scrollTo(0, 0);
+    case 'mine-mm': { const [yy, mm] = (UI.mineMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.mineMonth = k; render(); if (!(UI.mineBy || {})[k]) loadMine(k); return; }
     case 'pay-open': UI.payOpen = UI.payOpen === id ? null : id; return render();
     case 'pay-acc': UI.payAcc = !UI.payAcc; return render();
     case 'fin-cash-save': return saveCash();
@@ -3922,6 +3969,7 @@ let live = false;
 async function start() {
   render();
   await fullLoad();
+  if (!isAdmin()) api.payShown().then(v => { if (v && !payShow) { payShow = true; if (UI.tab === 'profile') render(); } }).catch(() => {});
   if (!live) {
     live = true;
     api.subscribe({ orders: onOrderChange, tasks: onTaskChange, notes: onNoteChange, config: onConfigChange, stock: onStockChange, returns: onReturnsChange, requests: onRequestsChange, status: onLiveStatus });
