@@ -39,6 +39,7 @@ with sync_playwright() as p:
         page.screenshot(path=SHOTS + f'prodrow-{width}.png')
         page.click('#pcar .chip:has-text("Тениски")'); page.wait_for_timeout(250)
         print('  Тениски:', cards(), '| pills under the row:', page.locator('.pills.on-list').count(), '| Филтри:', page.inner_text('[data-act=filters]'))
+        page.click('#pcar .chip:has-text("Тениски")'); page.wait_for_timeout(250)   # chips add up since the filters take several choices: take it off first
         # scroll the row, pick the last chip: the row must keep its place and the page must not move
         page.evaluate("document.querySelector('#pcar').scrollLeft = 9999"); x0 = page.evaluate("document.querySelector('#pcar').scrollLeft")
         page.locator('#pcar .chip').last.click(); page.wait_for_timeout(250)
