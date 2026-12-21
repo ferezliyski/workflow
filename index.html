@@ -663,7 +663,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 <script>
 (() => {
 'use strict';
-const VERSION = '20261221-1321';
+const VERSION = '20261221-1331';
 const CFG = { url: 'https://aetwuxgetazirjnacnuu.supabase.co', key: 'sb_publishable_7LspzoCAPZagpM-x9LR1Pw_Qu5ASU3k' };
 
 /* ---------- data layer ---------- */
@@ -700,13 +700,15 @@ function realApi() {
     },
     // only what changed since a moment: orders (with their products and stages), tasks and notes
     async syncSince(iso) {
-      const [orders, tasks, notes] = await Promise.all([
+      const [orders, tasks, notes, open] = await Promise.all([
         sb.from('orders').select('*, items(*, item_stages(*))').gte('updated_at', iso),
         sb.from('tasks').select('*').gte('updated_at', iso),
-        sb.from('order_notes').select('*').gte('created_at', iso)
+        sb.from('order_notes').select('*').gte('created_at', iso),
+        sb.from('orders').select('id', { count: 'exact', head: true }).is('waybill_at', null)
       ]);
-      return { orders: ok(orders), tasks: ok(tasks), notes: ok(notes) };
+      return { orders: ok(orders), tasks: ok(tasks), notes: ok(notes), open: open.error ? null : open.count };
     },
+    async openIds() { return ok(await sb.from('orders').select('id').is('waybill_at', null).limit(5000)).map(x => x.id); },
     async loadOrders(ids) { return ok(await sb.from('orders').select('*, items(*, item_stages(*))').in('id', ids)); },
     async loadConfig() {
       const [members, options, stageDefs, types, typeStages] = await Promise.all([
@@ -3230,6 +3232,8 @@ async function sync() {
       r.orders.forEach(mergeOrder);
       r.tasks.forEach(t => upsert(D.tasks, t));
       r.notes.forEach(n => upsert(D.notes, n));
+      // an order deleted while this phone was asleep sends no change: when the number of unsent orders differs, drop the ones that are gone
+      try { const mine = D.orders.filter(o => !o.waybill_at); if (r.open != null && r.open !== mine.length) { const ids = new Set(await api.openIds()); mine.filter(o => !ids.has(o.id)).forEach(o => dropOrder(o.id)); } } catch (x) { /* next time */ }
       try { const [st, rt] = await Promise.all([api.loadStock(), api.loadReturns()]); D.stock = st; D.returns = rt; PLAN = null; } catch (x) { /* keep the old numbers */ }
       try { D.requests = await api.loadRequests(); } catch (x) { /* keep the old list */ }
       lastSync = t0;

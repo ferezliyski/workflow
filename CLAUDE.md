@@ -54,6 +54,7 @@ Open phones reload themselves. They compare `version.txt` with their own version
   - After that it uses incremental sync. Realtime events trigger a fetch of only the changed orders, by `updated_at`.
   - A light `syncSince` catch-up runs when the app comes back into view, on reconnect, when the phone comes back online, and every 3 minutes.
   - **Do not add periodic full reloads.**
+  - Deleted orders (21.12.2026): a delete sends no `updated_at`, so a phone that missed the live event kept the order as a ghost (it sat in "Задържани" and no button worked on it). Every catch-up now also asks for the number of unsent orders (a count, no rows); only when it differs from the phone's own number it asks for the list of ids (`api.openIds`) and drops the ones that are gone.
 - `redraw()` waits while the user is typing in an input, except the search box.
 - The tracking field is saved quietly, without a redraw. Otherwise the tap on "Изпрати" right after it gets lost.
 - **Popups:** the body is pinned with `position:fixed` while a popup is open; iPhone otherwise scrolls the list behind it. The scroll position is kept on every re-render. No sideways wobble: overflow-x and touch-action rules.

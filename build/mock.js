@@ -41,9 +41,10 @@
         history: db.orders.map(o => ({ ...o, items: db.items.filter(i => i.order_id === o.id).map(i => ({ name: i.name, qty: i.qty, is_tshirt: i.is_tshirt, price: i.price })) })),
         orders: JSON.parse(JSON.stringify(db.orders.map(full))) });
     },
+    async openIds() { calls.openIds = (calls.openIds || 0) + 1; return db.orders.filter(o => !o.waybill_at).map(o => o.id); },
     async syncSince(iso) {
       calls.syncSince++;
-      return sent(JSON.parse(JSON.stringify({ orders: db.orders.filter(o => o.updated_at >= iso).map(full), tasks: db.tasks.filter(t => t.updated_at >= iso), notes: db.order_notes.filter(x => x.created_at >= iso) })));
+      return sent(JSON.parse(JSON.stringify({ orders: db.orders.filter(o => o.updated_at >= iso).map(full), tasks: db.tasks.filter(t => t.updated_at >= iso), notes: db.order_notes.filter(x => x.created_at >= iso), open: db.orders.filter(o => !o.waybill_at).length })));
     },
     async loadOrders(ids) { calls.loadOrders++; return sent(JSON.parse(JSON.stringify(db.orders.filter(o => ids.includes(o.id)).map(full)))); },
     async loadConfig() { calls.loadConfig++; return sent(JSON.parse(JSON.stringify({ members: db.members, options: db.options, stageDefs: sd, types: db.product_types, typeStages: ts }))); },

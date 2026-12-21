@@ -44,6 +44,12 @@ with sync_playwright() as p:
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_timeout(500)
     after = calls()
     print('3 after return:', nowtxt(2996), '| urgent picked up:', 'Спешна' in card(2995).inner_text(), '| full loads', after['load'], '| catch-up bytes', after['bytes'] - before['bytes'])
+    # 3b) an order deleted while this phone heard nothing -> gone after the catch-up; the id list is asked only then
+    page.evaluate("window.__silent = true; __mockApi.remove('orders', 'o2980'); window.__silent = false;"); page.wait_for_timeout(300)
+    still = page.locator('.card').filter(has_text='Клиент 2980').count(); b0 = calls()
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_timeout(500); b1 = calls()
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_timeout(500); b2 = calls()
+    print('3b deleted unheard: still there', still, '| after return', page.locator('.card').filter(has_text='Клиент 2980').count(), '| id lists asked', b1.get('openIds', 0) - b0.get('openIds', 0), 'then', b2.get('openIds', 0) - b1.get('openIds', 0))
     # 4) reconnect after the live channel dropped
     page.evaluate("window.__silent = true; __mockApi.update('item_stages', 'sp2994', { done_at: new Date().toISOString() }); window.__silent = false; __rt.status('CHANNEL_ERROR'); __rt.status('SUBSCRIBED');"); page.wait_for_timeout(500)
     print('4 after reconnect:', nowtxt(2994))
