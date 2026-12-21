@@ -310,6 +310,9 @@ a{color:var(--ink)}
 .frow.sub{padding-left:30px;font-weight:500;font-size:13.5px;min-height:40px}
 .frow.fold{border:1.5px solid var(--line);border-radius:12px}
 .tw-out{margin-bottom:12px}
+.lvq{display:flex;align-items:center;justify-content:flex-end;gap:14px;flex:none}
+.miss-row.lvr{flex-direction:column;align-items:stretch;gap:8px}
+.ml-dates{display:flex;flex-direction:column;gap:2px}
 .frow.fold span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .frow-n{flex:none;font-size:12.5px;font-weight:700;color:var(--soft);font-variant-numeric:tabular-nums}
 .pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}
@@ -814,6 +817,10 @@ function themeRow() {
 const realAdmin = () => !!(me && (D.members.find(m => m.user_id === me.id) || {}).is_admin);
 // "Test worker": the owner looks at the app as a member does; only the screen changes, on this device, until he leaves it or reopens the app
 const isAdmin = () => !UI.asMember && realAdmin();
+// the test member ("Test worker", a real row of the team; its id is kept in app_settings): in that mode the profile pages show his tasks, ratings and leave
+const twId = () => { const v = ((LV && LV.settings) || []).find(x => x.key === 'test_worker'); return v && D.members.some(m => m.user_id === v.value) ? v.value : null; };
+const asTw = () => (UI.asMember && realAdmin() && twId()) || null;
+const myId = () => asTw() || (me && me.id);
 const when = d => d ? `${day(d)} ${new Date(d).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit' })}` : '';
 const notesOf = id => D.notes.filter(n => n.order_id === id);
 // international form for Viber: 0888… → +359888…
@@ -2578,7 +2585,7 @@ function yearSummary(uid, year) {
 }
 async function loadLeave() {
   try { LV = await api.loadLeave(); } catch (x) { LV = { err: 'Не успях да заредя отпуските. Провери интернета и опитай пак.' }; }
-  if (['leave'].includes(UI.tab)) render();
+  if (UI.tab === 'leave') render(); else if (['myleave', 'profile'].includes(UI.tab)) redraw();
 }
 async function leaveAct(fn) {
   try { await fn(); } catch (x) { toast('Не успях да запазя. Провери интернета.'); }
@@ -2608,13 +2615,67 @@ function viewLeave() {
     const bal = y.total == null ? '<span class="muted">няма зададени дни</span>' : `остават <b>${fmtDays(y.left)}</b> от ${fmtDays(y.total)}`;
     return `<button class="person" data-act="lv-person" data-id="${m.user_id}"><span><b>${e(m.name)}</b>${off ? ` <span class="late">· в отсъствие до ${e(shortDay(off.end_date))}</span>` : ''}</span><span class="person-n">${bal}</span></button>`;
   }).join('');
+  const pend = leaveAsked().slice().sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
+  const pendRows = pend.map(l => { const yr = Number(l.start_date.slice(0, 4)), ys = yearSummary(l.user_id, yr);
+    return `<div class="miss-row lvr"><span><b>${e(nameOf(l.user_id))}</b> · ${e(KIND[l.kind])}<br><span class="small">${e(range(l))} · ${daysTxt(workDays(l.start_date, l.end_date))}${l.kind === 'paid' && ys.left != null ? ` · остават ${fmtDays(ys.left)}` : ''}</span>${l.note ? `<br><span class="small muted" style="overflow-wrap:anywhere">${e(l.note)}</span>` : ''}</span>
+      <span class="lvq"><button class="link" data-act="lv-no" data-id="${l.id}">${UI.armed === 'lvno:' + l.id ? 'Натисни пак' : 'Откажи'}</button><button class="copy req-b got" data-act="lv-ok" data-id="${l.id}">Одобри</button></span></div>`; }).join('');
   return head + `<div class="chips" style="margin-bottom:14px">${yseg}</div>
+    ${pend.length ? `<section class="block reqs"><h2><span>Заявки (${pend.length})</span></h2>${pendRows}</section>` : ''}
     <section class="group"><h2>Сега и предстоящи</h2>${soonRows || '<p class="small muted" style="padding:12px 14px">Няма записани отсъствия.</p>'}</section>
     <section class="group"><h2>Екип · ${Y}</h2>${teamRows}</section>
     ${calendarHtml()}
     ${leaveSettingsHtml()}`;
 }
 const fmtDays = n => (Math.round(n * 10) / 10).toString().replace('.', ',');
+const daysTxt = n => `${n} ${n === 1 ? 'работен ден' : 'работни дни'}`;
+// a member's own leave: the days left, a request to the owner, what was asked and what is approved. For now only the test member sees it.
+function viewMyLeave() {
+  const uid = myId(), now = new Date().getFullYear(), Y = UI.mlYear || now, today = isoDay(new Date());
+  const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button><div class="top"><h1>Отпуск</h1></div>`;
+  if (!LV) return head + '<p class="empty">Зареждам…</p>';
+  if (LV.err) return head + `<p class="empty">${e(LV.err)}</p>`;
+  const y = yearSummary(uid, Y), tile = (label, value, sub) => `<div class="tile"><span>${e(label)}</span><b>${e(value)}</b>${sub ? `<small>${e(sub)}</small>` : ''}</div>`;
+  const asked = LV.leaves.filter(l => l.user_id === uid && (l.status === 'pending' || (l.status === 'rejected' && l.end_date >= today))).sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
+  const askedRows = asked.map(l => `<div class="miss-row lvr"><span><b>${e(range(l))}</b> · ${daysTxt(workDays(l.start_date, l.end_date))}<br><span class="small muted">${e(KIND[l.kind])}${l.note ? ' · ' + e(l.note) : ''}</span></span>
+    ${l.status === 'rejected' ? '<span class="late">отказана</span>' : `<span class="lvq"><span class="small muted">чака</span><button class="link" data-act="ml-del" data-id="${l.id}">${UI.armed === 'ml:' + l.id ? 'Натисни пак' : 'Оттегли'}</button></span>`}</div>`).join('');
+  const rows = y.mine.map(l => `<div class="person"><span><b>${e(KIND[l.kind])}</b>${l.note ? ` <span class="muted">· ${e(l.note)}</span>` : ''}</span><span class="person-n">${e(range(l))} · ${workDays(l.start_date, l.end_date, Y)} р.д.</span></div>`).join('');
+  return head + `<div class="chips" style="margin-bottom:14px">${[now, now + 1].map(v => `<button class="chip" data-act="ml-year" data-v="${v}" aria-pressed="${Y === v}">${v}</button>`).join('')}</div>
+    <div class="tiles">${tile('Остават', y.left == null ? '—' : fmtDays(y.left), y.total == null ? '' : 'от ' + fmtDays(y.total) + ' дни')}${tile('Използвани', fmtDays(y.used.paid), 'платен отпуск')}
+      ${y.used.unpaid ? tile('Неплатен', fmtDays(y.used.unpaid)) : ''}${y.used.sick ? tile('Болничен', fmtDays(y.used.sick)) : ''}</div>
+    <button class="btn wide" data-act="ml-new" style="margin-bottom:14px">Заяви отпуск</button>
+    ${asked.length ? `<section class="block reqs"><h2><span>Заявки (${asked.length})</span></h2>${askedRows}</section>` : ''}
+    <section class="group"><h2>Отсъствия ${Y} (${y.mine.length})</h2>${rows || '<p class="small muted" style="padding:12px 14px">Няма записани отсъствия.</p>'}</section>`;
+}
+function mlBox() {
+  const d = UI.ml, n = workDays(d.start, d.end), today = isoDay(new Date());
+  askBox(`<h2>Заявка за отпуск</h2>
+    <div class="chips">${[['paid', 'Платен'], ['unpaid', 'Неплатен']].map(([k, l]) => `<button class="chip" data-act="ml-kind" data-v="${k}" aria-pressed="${d.kind === k}">${l}</button>`).join('')}</div>
+    <div class="ml-dates"><label class="lv-field"><span class="lbl">От</span><input class="field" id="ml-start" type="date" min="${today}" value="${e(d.start)}"></label><label class="lv-field"><span class="lbl">До</span><input class="field" id="ml-end" type="date" min="${today}" value="${e(d.end)}"></label></div>
+    <p class="lv-count" id="ml-count">${daysTxt(n)}</p>
+    <label class="lbl" for="ml-note" style="margin:0">Бележка</label><input class="field" id="ml-note" value="${e(d.note)}" maxlength="120" autocomplete="off">
+    <p class="err" id="ml-err" role="alert">${e(d.err || '')}</p>
+    <button class="btn" data-act="ml-save">Заяви</button><button class="btn ghost" data-act="ask-x" data-x="1">Откажи</button>`);
+}
+async function saveMyLeave() {
+  const d = UI.ml, uid = myId(), fail = m => { d.err = m; mlBox(); };
+  if (!d.start || !d.end) return fail('Избери от коя до коя дата.');
+  if (d.end < d.start) return fail('Крайната дата е преди началната.');
+  if (!workDays(d.start, d.end)) return fail('В тези дни няма работен ден.');
+  if (LV.leaves.some(l => l.user_id === uid && l.status !== 'rejected' && l.start_date <= d.end && l.end_date >= d.start)) return fail('Вече има отсъствие или заявка в тези дни.');
+  if (d.kind === 'paid') for (const yr of new Set([Number(d.start.slice(0, 4)), Number(d.end.slice(0, 4))])) {
+    const y = yearSummary(uid, yr), waiting = LV.leaves.filter(l => l.user_id === uid && l.status === 'pending' && l.kind === 'paid').reduce((t, l) => t + workDays(l.start_date, l.end_date, yr), 0);
+    if (y.left != null && workDays(d.start, d.end, yr) > y.left - waiting) return fail(`За ${yr} остават ${fmtDays(Math.max(0, y.left - waiting))} дни.`);
+  }
+  UI.ml = null; closeAsk();
+  await leaveAct(() => api.insert('leaves', { user_id: uid, kind: d.kind, start_date: d.start, end_date: d.end, note: d.note.trim(), status: 'pending' }));
+  toast('Заявката е изпратена');
+}
+document.addEventListener('input', ev => {
+  const t = ev.target, d = UI.ml; if (!d || !t.id || !/^ml-(start|end|note)$/.test(t.id)) return;
+  d[t.id.slice(3)] = t.value;
+  if (t.id === 'ml-start' && d.start && (!d.end || d.end < d.start)) { d.end = d.start; const en = document.getElementById('ml-end'); if (en) en.value = d.end; }
+  const c = document.getElementById('ml-count'); if (c) c.textContent = d.start && d.end && d.end >= d.start ? daysTxt(workDays(d.start, d.end)) : '';
+});
 
 function calendarHtml() {
   const now = new Date();
@@ -2725,7 +2786,8 @@ async function saveAllowance(uid, field, raw) {
 /* ---------- profile & personal tasks ---------- */
 const openTask = t => !t.done_at;
 const taskSort = (a, b) => (b.urgent - a.urgent) || ((a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0) || (a.created_at < b.created_at ? -1 : 1);
-const myOpenCount = () => D.tasks.filter(t => t.assignee === (me && me.id) && openTask(t)).length;
+const myOpenCount = () => D.tasks.filter(t => t.assignee === myId() && openTask(t)).length;
+const leaveAsked = () => ((LV && LV.leaves) || []).filter(l => l.status === 'pending');
 
 function taskRow(t) {
   const late = t.due && !t.done_at && t.due < today();
@@ -2766,6 +2828,7 @@ const payS = S => ({ star: payNum(S.pay_star, 0), std: payNum(S.pay_std, 3), big
 let payShow = false;
 async function loadMine(key) {
   UI.mineBy = UI.mineBy || {};
+  if (asTw()) { await loadPay(key); if (UI.tab === 'mypay') render(); return; }
   try {
     const r = await api.payMine(key);
     UI.mineBy[key] = !r ? { key, err: 'Няма нищо за показване.' } : { key, mine: true, people: [{ user_id: me.id, base: Number(r.base) || 0, share: 1 }], fundPart: Number(r.fund_part) || 0, income: 0,
@@ -2854,11 +2917,12 @@ function payMineHtml(p, S, key) {
 }
 const payMonthNav = (key, act) => { const [y, m] = key.split('-').map(Number); return `<div class="fin-nav"><button class="fbtn" data-act="${act}" data-v="-1">‹</button><b>${FIN_MONTHS[m - 1]} ${y}</b><button class="fbtn" data-act="${act}" data-v="1" ${key >= ym(new Date()) ? 'disabled' : ''}>›</button></div>`; };
 function viewMine() {
-  const mk = UI.mineMonth || ym(new Date()), P = (UI.mineBy || {})[mk];
+  const mk = UI.mineMonth || ym(new Date()), tw = asTw(), P = ((tw ? UI.payBy : UI.mineBy) || {})[mk];
   const head = `<button class="link back" data-act="tab" data-v="profile">← Профил</button><div class="top"><h1>Моите оценки</h1><button class="fbtn pay-q" data-act="pay-rules" aria-label="Правила">?</button></div>${payMonthNav(mk, 'mine-mm')}`;
   if (!P) return head + '<p class="empty">Зареждам…</p>';
   if (P.err) return head + `<p class="empty">${e(P.err)}</p>`;
-  return head + payMineHtml(payCalc(P).rows[0], P.S, mk);
+  const row = tw ? payCalc(P).rows.find(r => r.user_id === tw) : payCalc(P).rows[0];
+  return head + (row ? payMineHtml(row, P.S, mk) : '<p class="empty">Няма нищо за показване.</p>');
 }
 // the owner looks at one person's screen exactly as that person will see it
 function viewPayAs() {
@@ -2951,12 +3015,12 @@ function viewProfile() {
     return `<div class="top"><h1>Профил</h1><span>${e(nameOf(me.id))}</span></div>
       <section class="group"><h2>Екип</h2>${rows}</section>
       <div class="actions" style="margin-top:6px"><button class="btn dark" data-act="tab" data-v="stats" style="flex:1">Статистика</button><button class="btn dark" data-act="tab" data-v="work" style="flex:1">Работа по хора</button></div>
-      <div class="actions" style="margin-top:8px"><button class="btn dark" data-act="tab" data-v="finance" style="flex:1">Финанси</button><button class="btn dark" data-act="tab" data-v="leave" style="flex:1">Отпуски</button></div>
+      <div class="actions" style="margin-top:8px"><button class="btn dark" data-act="tab" data-v="finance" style="flex:1">Финанси</button><button class="btn dark" data-act="tab" data-v="leave" style="flex:1">Отпуски${leaveAsked().length ? ` (${leaveAsked().length})` : ''}</button></div>
       <button class="btn dark wide" data-act="tab" data-v="pay" style="margin-top:8px">Оценки</button>
       ${settingsBtn}<button class="btn ghost wide" data-act="pw" style="margin-top:6px">Смяна на парола</button>
-      <button class="btn ghost wide" data-act="as-member" data-v="1" style="margin-top:6px">Test worker</button>`;
+      ${twId() ? '<button class="btn ghost wide" data-act="as-member" data-v="1" style="margin-top:6px">Test worker</button>' : ''}`;
   }
-  const uid = admin ? UI.person : me.id;
+  const uid = admin ? UI.person : myId(), tw = asTw(), lv = tw && LV && !LV.err ? yearSummary(tw, new Date().getFullYear()) : null;
   const t = tasksOf(uid);
   let groups;
   if (admin) {
@@ -2969,7 +3033,7 @@ function viewProfile() {
   return `${UI.asMember ? '<button class="btn wide tw-out" data-act="as-member" data-v="">Изход от Test worker</button>' : ''}${admin ? '<button class="link back" data-act="person" data-id="">← Екип</button>' : ''}
     <div class="top"><h1>${e(admin ? nameOf(uid) : 'Моите задачи')}</h1><button class="fbtn" data-act="task-new">+ Задача</button></div>
     ${groups}${doneGroup(t.done)}
-    ${admin ? '' : `${payShow ? '<button class="btn dark wide" data-act="tab" data-v="mypay" style="margin-top:6px">Моите оценки</button>' : ''}${settingsBtn}`}`;
+    ${admin ? '' : `${payShow || tw ? '<button class="btn dark wide" data-act="tab" data-v="mypay" style="margin-top:6px">Моите оценки</button>' : ''}${tw ? `<button class="btn dark wide" data-act="tab" data-v="myleave" style="margin-top:6px">Отпуск${lv && lv.left != null ? ` · остават ${fmtDays(lv.left)} дни` : ''}</button>` : ''}${settingsBtn}`}`;
 }
 
 function taskPopHtml() {
@@ -3007,7 +3071,7 @@ function startTask(id, preset) {
   const t = id && D.tasks.find(x => x.id === id);
   UI.task = { id: t ? t.id : null, err: '', draft: t
     ? { title: t.title, note: t.note, due: t.due || '', urgent: t.urgent, assignee: t.assignee, order_id: t.order_id || '' }
-    : Object.assign({ title: '', note: '', due: '', urgent: false, assignee: me.id, order_id: '' }, preset || {}) };
+    : Object.assign({ title: '', note: '', due: '', urgent: false, assignee: myId(), order_id: '' }, preset || {}) };
   renderPop();
   if (!t) setTimeout(() => { const f = $('#t-title'); if (f) f.focus(); }, 50);
 }
@@ -3018,7 +3082,7 @@ async function saveTask() {
   if (isAdmin()) row.assignee = d.assignee || me.id;
   try {
     if (T.id) await api.update('tasks', T.id, row);
-    else await api.insert('tasks', Object.assign({ assignee: me.id }, row));
+    else await api.insert('tasks', Object.assign({ assignee: myId() }, row));
     UI.task = null;
     await refresh(true);
   } catch (x) { T.err = 'Не успях да запазя задачата. Провери интернета и опитай пак.'; renderPop(); }
@@ -3028,12 +3092,13 @@ function render() {
   const app = $('#app');
   if (!me) { app.innerHTML = viewAuth(); UI.open = null; $('#pop').innerHTML = ''; lockPage(); return; }
   if (['stats', 'work', 'leave', 'finance', 'pay'].includes(UI.tab) && !isAdmin()) UI.tab = 'profile';
-  if (UI.tab === 'mypay' && (isAdmin() || !payShow)) UI.tab = 'profile';
-  const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, finance: viewFinance, pay: viewPay, mypay: viewMine, work: viewWork, leave: viewLeave }[UI.tab]();
+  if (UI.tab === 'mypay' && (isAdmin() || !(payShow || asTw()))) UI.tab = 'profile';
+  if (UI.tab === 'myleave' && !asTw()) UI.tab = 'profile';
+  const view = { orders: viewOrders, summary: viewSummary, done: viewDone, profile: viewProfile, settings: viewSettings, stock: viewStock, returns: viewReturns, materials: viewMaterials, missing: viewStock, stats: viewStats, finance: viewFinance, pay: viewPay, mypay: viewMine, myleave: viewMyLeave, work: viewWork, leave: viewLeave }[UI.tab]();
   const tab = (v, l, on) => `<button class="tab" data-act="tab" data-v="${v}" ${on ? 'aria-current="page"' : ''}>${l}</button>`;
-  const mine = myOpenCount(), asked = isAdmin() ? openRequests().filter(r => !r.ordered_at).length : 0;
+  const mine = myOpenCount() + (isAdmin() ? leaveAsked().length : 0), asked = isAdmin() ? openRequests().filter(r => !r.ordered_at).length : 0;
   const carX = ($('#pcar') || {}).scrollLeft || 0;
-  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked || UI.store === 'materials' ? 'stock' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave', 'finance', 'pay', 'mypay'].includes(UI.tab))}</div></nav>
+  app.innerHTML = `<nav class="bar"><div class="bar-in">${tab('orders', 'Поръчки', UI.tab === 'orders')}${tab('summary', 'За правене', UI.tab === 'summary')}${tab('done', 'Готови', UI.tab === 'done')}${tab(asked || UI.store === 'materials' ? 'stock' : UI.store, `Склад${asked ? `<span class="tbadge">${asked}</span>` : ''}`, STORE_TABS.includes(UI.tab))}${tab('profile', `Профил${mine ? `<span class="tbadge">${mine}</span>` : ''}`, ['profile', 'settings', 'stats', 'work', 'leave', 'finance', 'pay', 'mypay', 'myleave'].includes(UI.tab))}</div></nav>
     <main class="wrap v-${UI.tab}">${view}</main>
     ${['orders', 'summary', 'done'].includes(UI.tab) ? '<button class="fab" data-act="new">+ Нова поръчка</button>' : ''}`;
   if (carX && $('#pcar')) $('#pcar').scrollLeft = carX;
@@ -3415,9 +3480,9 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
-  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && a !== 'off-shop' && a !== 'pay-mon' && a !== 'pay-big-save' && !a.startsWith('chg-') && !a.startsWith('stg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
+  if (a !== 'ask-x' && a !== 'delete' && a !== 'pw-save' && a !== 'off-shop' && a !== 'pay-mon' && a !== 'pay-big-save' && a !== 'ml-kind' && a !== 'ml-save' && !a.startsWith('chg-') && !a.startsWith('stg-') && b.closest('#ask')) closeAsk();   // a choice in the small window closes it
   if (UI.chg && a !== 'chg-save-shop') UI.chg.arm = false;
-  if (a !== 'delete' && a !== 'off-shop' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del' && a !== 'fin-debt-del') UI.armed = null;
+  if (a !== 'delete' && a !== 'off-shop' && a !== 'task-del' && a !== 'ie-del' && a !== 'lv-del' && a !== 'lv-no' && a !== 'ml-del' && a !== 'stock-undo' && a !== 'ret-del' && a !== 'mat-undo' && a !== 'mat-del' && a !== 'note-del' && a !== 'req-del' && a !== 'fin-del' && a !== 'fin-debt-del') UI.armed = null;
   const undo = !!b.dataset.undo;
   if (undo) { clearTimeout(toastTimer); $('#toast').innerHTML = ''; }
   switch (a) {
@@ -3438,9 +3503,9 @@ document.addEventListener('click', async ev => {
       UI.armed = null; D.requests = (D.requests || []).filter(x => x.id !== id); render();
       return act(() => api.remove('material_requests', id));
     case 'tab': UI.stockSort = false; UI.keep = null; if (b.dataset.g) UI.stockGrp = { ...(UI.stockGrp || {}), [b.dataset.g]: true };   // from "Чакат размер": the clothes open at once
-      UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.payAs = null; if (v === 'mypay') setTimeout(() => { UI.mineBy = {}; UI.mineMonth = ym(new Date()); loadMine(UI.mineMonth); }, 0); if (v === 'pay' && isAdmin()) setTimeout(() => { UI.payBy = {}; loadPay(); const k = (UI.payDay || isoDay(new Date())).slice(0, 7); if (UI.payMOpen && UI.payMonth && UI.payMonth !== k) loadPay(UI.payMonth); }, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'stats' && isAdmin()) setTimeout(loadStats, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
+      UI.finEdit = null; UI.finCosts = null; UI.finDebt = null; UI.finCash = null; if (v === 'finance') setTimeout(loadFinance, 0); UI.payAs = null; if (v === 'myleave') setTimeout(loadLeave, 0); if (v === 'mypay') setTimeout(() => { UI.mineBy = {}; UI.mineMonth = ym(new Date()); loadMine(UI.mineMonth); }, 0); if (v === 'pay' && isAdmin()) setTimeout(() => { UI.payBy = {}; loadPay(); const k = (UI.payDay || isoDay(new Date())).slice(0, 7); if (UI.payMOpen && UI.payMonth && UI.payMonth !== k) loadPay(UI.payMonth); }, 0); UI.reqEdit = null; UI.workPerson = null; UI.leavePerson = null; UI.leaveEdit = null; UI.stockEdit = null; UI.retEdit = null; UI.matEdit = null; if (v === 'materials' || v === 'stock' || v === 'missing') setTimeout(loadMaterials, 0); if (STORE_TABS.includes(v)) UI.store = v === 'missing' ? 'stock' : v; if (v === 'work' && isAdmin()) setTimeout(loadWork, 0); if (v === 'stats' && isAdmin()) setTimeout(loadStats, 0); if (v === 'leave' && isAdmin()) setTimeout(loadLeave, 0);
       if (v !== 'orders') { UI.searching = false; UI.q = ''; } UI.tab = v; UI.open = null; UI.fopen = false; UI.task = null; if (v === 'profile' && UI.tab !== 'settings') UI.person = UI.person; render(); lockY = null; return window.scrollTo(0, 0);
-    case 'as-member': if (!realAdmin()) return; UI.asMember = v === '1'; UI.person = null; UI.task = null; UI.tab = 'profile'; render(); return window.scrollTo(0, 0);
+    case 'as-member': if (!realAdmin()) return; UI.asMember = v === '1'; UI.mlYear = null; UI.person = null; UI.task = null; UI.tab = 'profile'; render(); return window.scrollTo(0, 0);
     case 'filter': UI.stages = v === 'all' ? [] : tog(UI.stages, v); UI.keep = null; return render();
     case 'brand': UI.brand = v; return render();
     case 'prod-car': case 'prod': UI.prods = v === 'all' ? [] : tog(UI.prods.filter(k => !k.startsWith(v + PSEP)), v); return render();   // a group replaces its own models
@@ -3512,6 +3577,13 @@ document.addEventListener('click', async ev => {
       const ph = f ? f.value.trim() : ''; return act(() => api.update('orders', id, { phone: ph, ...fieldChg(id, 'phone', ph) }));
     }
     case 'lv-year': UI.leaveYear = Number(v); return render();
+    case 'lv-ok': UI.armed = null; toast('Одобрено'); return leaveAct(() => api.update('leaves', id, { status: 'approved' }));
+    case 'lv-no': if (UI.armed !== 'lvno:' + id) { UI.armed = 'lvno:' + id; return render(); } UI.armed = null; toast('Отказано'); return leaveAct(() => api.update('leaves', id, { status: 'rejected' }));
+    case 'ml-year': UI.mlYear = Number(v); return render();
+    case 'ml-new': { const t = isoDay(new Date()); UI.ml = { kind: 'paid', start: t, end: t, note: '', err: '' }; return mlBox(); }
+    case 'ml-kind': if (!UI.ml) return; UI.ml.kind = v; UI.ml.err = ''; return mlBox();
+    case 'ml-save': return UI.ml ? saveMyLeave() : null;
+    case 'ml-del': if (UI.armed !== 'ml:' + id) { UI.armed = 'ml:' + id; return render(); } UI.armed = null; toast('Заявката е оттеглена'); return leaveAct(() => api.remove('leaves', id));
     case 'lv-person': UI.leavePerson = id; return renderPop();
     case 'lv-new': return startLeaveEdit(null, id || null);
     case 'lv-edit': return startLeaveEdit(id);
@@ -3570,9 +3642,9 @@ document.addEventListener('click', async ev => {
     case 'pay-mon': { const [yy, mm] = UI.payCal.split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.payCal = k; const bx = document.querySelector('#ask .ask-box'); if (bx) bx.innerHTML = payCalHtml(); return; }
     case 'pay-macc': UI.payMOpen = !UI.payMOpen; UI.payMonth = UI.payMonth || isoDay(new Date()).slice(0, 7); render(); if (UI.payMOpen && !(UI.payBy || {})[UI.payMonth]) loadPay(UI.payMonth); return;
     case 'pay-mm': { const [yy, mm] = (UI.payMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.payMonth = k; UI.payOpen = null; render(); if (!(UI.payBy || {})[k]) loadPay(k); return; }
-    case 'pay-rules': { const P = UI.tab === 'mypay' ? (UI.mineBy || {})[UI.mineMonth || ym(new Date())] : UI.payAs ? (UI.payBy || {})[UI.payMonth] : payP(); if (!P || P.err) return; return askBox(payRulesHtml(P.S)); }
+    case 'pay-rules': { const P = UI.tab === 'mypay' ? ((asTw() ? UI.payBy : UI.mineBy) || {})[UI.mineMonth || ym(new Date())] : UI.payAs ? (UI.payBy || {})[UI.payMonth] : payP(); if (!P || P.err) return; return askBox(payRulesHtml(P.S)); }
     case 'pay-as': UI.payAs = id || null; render(); lockY = null; return window.scrollTo(0, 0);
-    case 'mine-mm': { const [yy, mm] = (UI.mineMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.mineMonth = k; render(); if (!(UI.mineBy || {})[k]) loadMine(k); return; }
+    case 'mine-mm': { const [yy, mm] = (UI.mineMonth || ym(new Date())).split('-').map(Number), k = ym(new Date(yy, mm - 1 + Number(v), 1)); if (k > ym(new Date())) return; UI.mineMonth = k; render(); if (!((asTw() ? UI.payBy : UI.mineBy) || {})[k]) loadMine(k); return; }
     case 'pay-open': UI.payOpen = UI.payOpen === id ? null : id; return render();
     case 'pay-acc': UI.payAcc = !UI.payAcc; return render();
     case 'fin-cash-save': return saveCash();
@@ -3976,6 +4048,7 @@ let live = false;
 async function start() {
   render();
   await fullLoad();
+  if (realAdmin()) loadLeave();
   if (!isAdmin()) api.payShown().then(v => { if (v && !payShow) { payShow = true; if (UI.tab === 'profile') render(); } }).catch(() => {});
   if (!live) {
     live = true;

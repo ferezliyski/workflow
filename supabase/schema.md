@@ -46,6 +46,7 @@ Snapshot of the live schema on 2026-11-18. The live database is the source of tr
   - Admin sees all. A member sees only tasks assigned to them.
   - A member can create tasks only for themselves.
   - On a task the admin created, a member can change only the done mark. The trigger `private.guard_task_update` enforces this.
+- `app_settings.test_worker` = the user id of the member "Test worker" (21.12.2026): a real `members` row whose account has no password and is banned, so nobody can sign in with it; the owner looks at the app as that member. A leave request is a `leaves` row with `status = 'pending'` (then `approved` or `rejected`).
 - Admin only: leaves, leave_allowances. holidays and app_settings can be read by every member and written only by the admin.
 - **members**: every member can read; each person can update only their own row.
 
