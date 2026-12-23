@@ -156,7 +156,7 @@ Edge Function `meivi-cancel` (`verify_jwt` off, the order is read and marked wit
 ## Pay ratings (18.12.2026, admin only)
 
 - `pay_people` (`user_id` pk, `base`, `share`): fixed pay and share of the percent fund per member.
-- `pay_days` (`user_id`, `day` pk; `stars` 1–5 or null, `big`, `big_note` = one sentence why the big star was given, `extra` = a sum for working on a day off): the owner's rating of a day and the big star.
+- `pay_days` (`user_id`, `day` pk; `stars` 1–5 or null, `big`, `big_note` = one sentence why the big star was given, `extra` = a sum for working on a day off, `skull` and `skull_note` = the opposite of the big star, 23.12.2026; its sum is the setting `pay_skull`; `pay_mine` returns both): the owner's rating of a day and the big star.
 - The rules' numbers are rows of `finance_settings` with keys `pay_star`, `pay_std`, `pay_big`, `pay_from`, `pay_pct`, `pay_from2`, `pay_pct2`.
 - RLS: one policy per table, `private.is_admin()` for everything. Members cannot read them. No realtime.
 - `public.pay_mine(p_month 'YYYY-MM')` (security definer, `authenticated` only): a member's own month for "Моите оценки": own fixed pay, own days, own approved leave, the `pay_*` settings, holidays, the work week and `fund_part` (that person's part of the percent fund, counted in the database so the income itself is never sent). Returns null for the admin, for a future or malformed month, and for everyone while `app_settings.pay_show` is not `'1'` (the owner has not opened it yet; `app_settings` is written only by the admin). Checked on 21.12.2026 as member, admin and anon.
