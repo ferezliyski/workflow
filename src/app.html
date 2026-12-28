@@ -678,7 +678,7 @@ function realApi() {
     async signOut() { await sb.auth.signOut(); },
     async load() {
       const since = new Date(Date.now() - 30 * 864e5).toISOString();
-      const [members, options, stageDefs, types, typeStages, orders, tasks, notes, history, designs, stock, returns, requests] = await Promise.all([
+      const [members, options, stageDefs, types, typeStages, orders, tasks, notes, history, designs, stock, returns, requests, holidays] = await Promise.all([
         sb.from('members').select('*'),
         sb.from('options').select('*').order('sort'),
         sb.from('stage_defs').select('*').order('sort'),
@@ -691,9 +691,10 @@ function realApi() {
         sb.from('designs').select('id, brand, name, kind, category, active, product_type_id, parts').order('name'),
         sb.from('stock_levels').select('*'),
         this.loadReturns(),
-        this.loadRequests()
+        this.loadRequests(),
+        sb.from('holidays').select('day')
       ]);
-      return { members: ok(members), options: ok(options), stageDefs: ok(stageDefs), types: ok(types), typeStages: ok(typeStages), orders: ok(orders), tasks: ok(tasks), notes: ok(notes), history: ok(history), designs: ok(designs), stock: ok(stock), returns, requests };
+      return { members: ok(members), options: ok(options), stageDefs: ok(stageDefs), types: ok(types), typeStages: ok(typeStages), orders: ok(orders), tasks: ok(tasks), notes: ok(notes), history: ok(history), designs: ok(designs), stock: ok(stock), returns, requests, holidays: ok(holidays) };
     },
     // only what changed since a moment: orders (with their products and stages), tasks and notes
     async syncSince(iso) {
@@ -901,11 +902,14 @@ const SHIP_LATE = 4;   // "Чака вземане" from this day on is red
 const sofiaDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia' }).format(d);
 // a state that belongs to another waybill number (the number was changed by hand) is not shown; the hourly check replaces it
 const shipOf = o => { const s = o.shipment; return s && s.state && (!s.tracking || !o.tracking || String(o.tracking).includes(s.tracking)) ? s : null; };
-// day 1 is the calendar day (Europe/Sofia) on which the state began, the same count as in the shop
 // how long the order has been with us, in Sofia days: today blue, yesterday green, the day after yellow, then red; a sent order shows its date
 const ageDays = o => Math.max(0, Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(new Date(o.created_at)))) / 864e5));
 const ageHtml = o => { if (o.waybill_at) return `<span class="num">${e(day(o.created_at))}</span>`; const n = ageDays(o); return `<span class="num age a${Math.min(n, 3)}">${n || 'Днес'}</span>`; };
-const shipDays = o => { const s = shipOf(o), t = s && s.since ? new Date(s.since) : null; return !t || isNaN(t) ? 0 : Math.round((Date.parse(sofiaDay(new Date())) - Date.parse(sofiaDay(t))) / 864e5) + 1; };
+// A parcel in an office is counted in the courier's working days: Monday to Saturday, without Sundays and public holidays (table holidays).
+// Why: the reminder said "5 дни в офис на Еконт" after Christmas when one working day had passed. A BOX NOW locker is open every day, so calendar days.
+const officeDays = (a, b) => { const hol = new Set((D.holidays || []).map(h => h.day)); let n = 0; for (let t = Date.parse(a), end = Date.parse(b); t <= end; t += 864e5) if (new Date(t).getUTCDay() !== 0 && !hol.has(new Date(t).toISOString().slice(0, 10))) n++; return n; };
+const shipDays = o => { const s = shipOf(o), t = s && s.since ? new Date(s.since) : null; if (!t || isNaN(t)) return 0; const a = sofiaDay(t), b = sofiaDay(new Date());
+  return String(s.carrier || '').toLowerCase() === 'boxnow' ? Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1 : Math.max(1, officeDays(a, b)); };
 const shipLate = o => { const s = shipOf(o); return !!s && s.state === 'waiting' && shipDays(o) >= SHIP_LATE; };
 // a parcel that waits too long: the Viber icon opens a ready reminder, the clock next to it marks by hand that the customer was written to (orders.pick_msg_at).
 // a message from before the parcel arrived (an older parcel of the same order) does not count

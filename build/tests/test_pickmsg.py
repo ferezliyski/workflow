@@ -4,6 +4,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SHOTS = os.path.join(ROOT, 'build', 'shots') + '/'
 os.makedirs(SHOTS, exist_ok=True)
 from playwright.sync_api import sync_playwright
+CLOCK = "(() => { const T = Date.parse('2026-11-21T10:00:00+02:00'), R = Date; class F extends R { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } } window.Date = F; })()"   # a plain Saturday: the waiting days are working days, so the test must not depend on today's holidays
 SEED = r"""
 async () => {
   const A = window.__mockApi, db = window.__db, ago = d => new Date(Date.now() - d * 864e5).toISOString();
@@ -27,7 +28,7 @@ with sync_playwright() as p:
         page.set_default_timeout(6000)
         errs = []; page.on('pageerror', lambda e: errs.append(str(e)))
         page.add_init_script(f"try {{ localStorage.setItem('wf-theme', '{theme}'); }} catch (x) {{}}")
-        page.add_init_script(path=os.path.join(ROOT, 'build', 'mock.js'))
+        page.add_init_script(CLOCK); page.add_init_script(path=os.path.join(ROOT, 'build', 'mock.js'))
         page.goto('file://' + os.path.join(ROOT, 'index.html')); page.wait_for_timeout(300); page.evaluate(SEED)
         page.fill('#a-email', 'a@b.bg'); page.fill('#a-pass', 'pass123'); page.click('#auth-form button[type=submit]'); page.wait_for_timeout(800)
         page.click('.bar .tab:has-text("Готови")'); page.wait_for_timeout(200); page.click('.seg .chip:has-text("Завършени")'); page.wait_for_timeout(300)
